@@ -291,6 +291,29 @@ class Database:
         self.conn.execute("DELETE FROM reservations WHERE platform = ? AND media_id = ?", (platform, media_id))
         self.conn.commit()
 
+    def record_single_download(
+        self,
+        platform: str,
+        media_id: str,
+        source_handle: str,
+        source_tab: str,
+        title: str,
+        file_path: str,
+        file_sha256: str,
+    ) -> None:
+        self.conn.execute(
+            """
+            INSERT INTO downloads(platform, media_id, group_name, source_handle, source_tab, title, file_path, file_sha256, saved_at)
+            VALUES(?, ?, 'Single Video', ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(platform, media_id) DO UPDATE SET
+                file_path = excluded.file_path,
+                file_sha256 = excluded.file_sha256,
+                saved_at = excluded.saved_at
+            """,
+            (platform, media_id, source_handle, source_tab, title, file_path, file_sha256, utc_now_iso()),
+        )
+        self.conn.commit()
+
     def set_group_error(self, group_id: int, group_name: str, source_handle: str, source_tab: str, reason: str, kind: str) -> None:
         self.conn.execute(
             """
@@ -320,6 +343,7 @@ class Database:
 
         settings = {
             "outputFolder": self.get_setting("output_folder", ""),
+            "singleOutputFolder": self.get_setting("single_output_folder", ""),
             "qty": qty,
         }
 

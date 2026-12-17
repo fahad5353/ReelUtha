@@ -47,7 +47,28 @@ export interface HistoryItem {
 
 export interface AppSettings {
   outputFolder: string;
+  singleOutputFolder: string;
   qty: number;
+}
+
+export interface VideoFormatOption {
+  formatId: string;
+  label: string;
+  ext: string;
+  height: number;
+  sizeBytes: number;
+  sizeText: string;
+  hasAudio: boolean;
+}
+
+export interface SingleVideoInfo {
+  platform: Platform;
+  mediaId: string;
+  title: string;
+  handle: string;
+  canonicalUrl: string;
+  duration: number;
+  options: VideoFormatOption[];
 }
 
 export interface DownloadProgress {

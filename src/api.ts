@@ -1,4 +1,4 @@
-import type { AppState, DownloadProgress } from './types';
+import type { AppState, DownloadProgress, SingleVideoInfo } from './types';
 
 export interface AddSourceInput {
   canonicalUrl: string;
@@ -8,9 +8,21 @@ export interface AddSourceInput {
   nickname: string;
 }
 
+export interface DownloadSingleInput {
+  url: string;
+  formatId: string;
+  hasAudio: boolean;
+  mediaId: string;
+  title: string;
+  platform: string;
+  handle: string;
+  outputFolder: string;
+}
+
 export interface ReelUthaBridge {
   getState: () => Promise<AppState>;
   chooseFolder: () => Promise<string | null>;
+  chooseSingleFolder: () => Promise<string | null>;
   setQty: (qty: number) => Promise<AppState>;
   addMainProfile: (input: AddSourceInput) => Promise<AppState>;
   addSubProfile: (groupId: number, input: AddSourceInput) => Promise<AppState>;
@@ -26,6 +38,8 @@ export interface ReelUthaBridge {
   startDownload: (groupIds: number[], qty: number, outputFolder: string) => Promise<AppState>;
   retryGroup: (groupId: number, qty: number, outputFolder: string) => Promise<AppState>;
   stopDownload: () => Promise<void>;
+  inspectSingleVideo: (url: string) => Promise<SingleVideoInfo>;
+  downloadSingleVideo: (payload: DownloadSingleInput) => Promise<{ state: AppState; filePath: string }>;
   openFolder: (filePath: string) => Promise<void>;
   onProgress: (cb: (progress: DownloadProgress) => void) => () => void;
 }

@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { getBridge } from './api';
 import { AnchoredMenu } from './components/AnchoredMenu';
 import { HeroCenter, PlatformBadge, ReelUthaLogo, UiIcon } from './components/Icons';
-import type { AppState, DownloadProgress, ProfileGroup, SourceAccount } from './types';
+import type { AppState, DownloadProgress, ProfileGroup, SingleVideoInfo, SourceAccount, VideoFormatOption } from './types';
 import { displayName, parseProfileUrl, validateNickname } from './utils/profileUrl';
 
-type ActiveTab = 'Profiles' | 'Errors' | 'History';
+type ActiveTab = 'Profiles' | 'Single' | 'Errors' | 'History';
 
 export function App() {
   const bridge = getBridge();
@@ -23,6 +23,11 @@ export function App() {
   const [needsSubTab, setNeedsSubTab] = useState<{ baseUrl: string; handle: string } | null>(null);
   const [toast, setToast] = useState('');
   const [runLock, setRunLock] = useState(false);
+  const [singleUrl, setSingleUrl] = useState('');
+  const [singleInspecting, setSingleInspecting] = useState(false);
+  const [singleInfo, setSingleInfo] = useState<SingleVideoInfo | null>(null);
+  const [singleError, setSingleError] = useState('');
+  const [singleSavedPath, setSingleSavedPath] = useState('');
   const [menuTarget, setMenuTarget] = useState<{
     anchorEl: HTMLButtonElement;
     group: ProfileGroup;
@@ -65,6 +70,61 @@ export function App() {
       const fresh = await bridge.getState();
       syncState(fresh);
       setToast(`Output folder set to ${picked}`);
+    }
+  };
+
+  const handleChooseSingleFolder = async () => {
+    const picked = await bridge.chooseSingleFolder();
+    if (picked) {
+      const fresh = await bridge.getState();
+      syncState(fresh);
+      setToast(`Single video folder set to ${picked}`);
+    }
+  };
+
+  const handleInspectSingle = async () => {
+    if (!singleUrl.trim() || singleInspecting) return;
+    setSingleInspecting(true);
+    setSingleError('');
+    setSingleInfo(null);
+    setSingleSavedPath('');
+    try {
+      const info = await bridge.inspectSingleVideo(singleUrl.trim());
+      setSingleInfo(info);
+    } catch (ex) {
+      setSingleError(ex instanceof Error ? ex.message : 'Could not load video quality options.');
+    } finally {
+      setSingleInspecting(false);
+    }
+  };
+
+  const handleDownloadSingle = async (opt: VideoFormatOption) => {
+    if (!state || !singleInfo || runLock || state.progress.running) return;
+    if (!state.settings.singleOutputFolder) {
+      setSingleError('Choose a single video output folder first.');
+      return;
+    }
+    setRunLock(true);
+    setSingleError('');
+    setSingleSavedPath('');
+    try {
+      const res = await bridge.downloadSingleVideo({
+        url: singleInfo.canonicalUrl,
+        formatId: opt.formatId,
+        hasAudio: opt.hasAudio,
+        mediaId: singleInfo.mediaId,
+        title: singleInfo.title,
+        platform: singleInfo.platform,
+        handle: singleInfo.handle,
+        outputFolder: state.settings.singleOutputFolder,
+      });
+      syncState(res.state);
+      setSingleSavedPath(res.filePath);
+      setToast(`Saved ${singleInfo.title} (${opt.label})`);
+    } catch (ex) {
+      setSingleError(ex instanceof Error ? ex.message : 'Download failed.');
+    } finally {
+      setRunLock(false);
     }
   };
 
@@ -337,6 +397,15 @@ export function App() {
             onClick={() => setTab('Profiles')}
           >
             Profiles
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'Single'}
+            className={`btn ${tab === 'Single' ? 'active' : 'lite'}`}
+            onClick={() => setTab('Single')}
+          >
+            Single Video
           </button>
           <button
             type="button"
@@ -622,6 +691,94 @@ export function App() {
             </>
           )}
         </>
+      )}
+
+      {tab === 'Single' && (
+        <div className="panel-card">
+          <div className="actions" style={{ marginTop: 0 }}>
+            <h2 style={{ margin: 0 }}>Single video download</h2>
+            <button
+              type="button"
+              className="btn folder-btn"
+              style={{ maxWidth: 340 }}
+              onClick={() => void handleChooseSingleFolder()}
+              title={settings.singleOutputFolder || 'Choose single video folder'}
+            >
+              <UiIcon name="folder" />
+              <div className="folder-text">
+                <small>Single video folder</small>
+                <b>{settings.singleOutputFolder || 'Choose folder'}</b>
+              </div>
+              <UiIcon name="chevron-down" />
+            </button>
+          </div>
+
+          <form
+            className="linkbar"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleInspectSingle();
+            }}
+          >
+            <input
+              placeholder="Paste video or reel link"
+              aria-label="Single video link"
+              value={singleUrl}
+              onChange={(e) => setSingleUrl(e.target.value)}
+            />
+            <button type="submit" className="btn add-pill" disabled={singleInspecting || isRunning}>
+              {singleInspecting ? 'Checking...' : 'Check quality'}
+            </button>
+          </form>
+
+          {singleError && <div className="error-text" role="alert">{singleError}</div>}
+
+          {singleSavedPath && (
+            <div className="progress-banner" style={{ marginTop: 10 }}>
+              <div>
+                <strong>Saved:</strong> {singleSavedPath}
+              </div>
+              <button type="button" className="btn" onClick={() => void bridge.openFolder(singleSavedPath)}>
+                Open folder
+              </button>
+            </div>
+          )}
+
+          {singleInfo && (
+            <div style={{ marginTop: 12 }}>
+              <div className="person" style={{ marginBottom: 10 }}>
+                <PlatformBadge platform={singleInfo.platform} />
+                <div>
+                  <b>{singleInfo.title}</b>
+                  <small>
+                    @{singleInfo.handle}
+                    {singleInfo.duration > 0 ? ` · ${Math.floor(singleInfo.duration / 60)}m ${singleInfo.duration % 60}s` : ''}
+                  </small>
+                </div>
+              </div>
+
+              {singleInfo.options.map((opt) => (
+                <div className="file-row" key={opt.formatId}>
+                  <div>
+                    <b>{opt.label}</b>
+                    <small>
+                      {opt.ext.toUpperCase()} · {opt.sizeText}
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn go"
+                    style={{ padding: '8px 16px', fontSize: 13 }}
+                    disabled={isRunning || !settings.singleOutputFolder}
+                    onClick={() => void handleDownloadSingle(opt)}
+                  >
+                    Download
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {tab === 'Errors' && (

@@ -1,11 +1,20 @@
 import argparse
 import json
+import os
 import sys
+import tempfile
 import threading
 from typing import Any
 
+from adapters import download_single_video_quality, inspect_single_video
 from db import Database
 from downloader import DownloadRunner
+from storage import (
+    atomic_move_to_final,
+    build_single_final_path,
+    compute_sha256,
+    verify_media_ffprobe,
+)
 
 
 def send_json(payload: dict[str, Any]) -> None:
@@ -50,6 +59,59 @@ def main() -> None:
                 elif method == "set_output_folder":
                     db.set_setting("output_folder", params["outputFolder"])
                     result = db.get_full_state(latest_progress)
+                elif method == "set_single_output_folder":
+                    db.set_setting("single_output_folder", params["outputFolder"])
+                    result = db.get_full_state(latest_progress)
+                elif method == "inspect_single_video":
+                    result = inspect_single_video(params["url"])
+                elif method == "download_single_video":
+                    out_folder = params["outputFolder"]
+                    if not out_folder or not os.path.isdir(out_folder):
+                        raise RuntimeError("Choose a valid output folder for single video downloads.")
+                    with tempfile.TemporaryDirectory(prefix="reelutha_single_") as staging_dir:
+                        emit_progress({
+                            "running": True,
+                            "currentGroup": "Single Video",
+                            "currentItem": params["title"][:60],
+                            "completed": 0,
+                            "total": 1,
+                        })
+                        staging_file, ext = download_single_video_quality(
+                            params["url"],
+                            params["formatId"],
+                            bool(params.get("hasAudio", True)),
+                            params["mediaId"],
+                            staging_dir,
+                        )
+                        ok, probe_err = verify_media_ffprobe(staging_file)
+                        if not ok:
+                            raise RuntimeError(probe_err)
+                        sha = compute_sha256(staging_file)
+                        final_path = build_single_final_path(
+                            output_folder=out_folder,
+                            title=params["title"],
+                            media_id=params["mediaId"],
+                            platform=params["platform"],
+                            ext=ext,
+                        )
+                        atomic_move_to_final(staging_file, final_path)
+                        db.record_single_download(
+                            platform=params["platform"],
+                            media_id=params["mediaId"],
+                            source_handle=params.get("handle", params["platform"]),
+                            source_tab="Single",
+                            title=params["title"],
+                            file_path=str(final_path),
+                            file_sha256=sha,
+                        )
+                        done_prog = {
+                            "running": False,
+                            "completed": 1,
+                            "total": 1,
+                            "message": f"Saved to {final_path}",
+                        }
+                        emit_progress(done_prog)
+                        result = {"state": db.get_full_state(done_prog), "filePath": str(final_path)}
                 elif method == "set_qty":
                     qty = max(1, int(params["qty"]))
                     db.set_setting("qty", str(qty))

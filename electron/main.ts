@@ -123,6 +123,18 @@ app.whenReady().then(() => {
     return chosen;
   });
 
+  ipcMain.handle('reelutha:choose-single-folder', async () => {
+    if (!mainWindow) return null;
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Single Video Output Folder',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    const chosen = res.filePaths[0];
+    await callWorker('set_single_output_folder', { outputFolder: chosen });
+    return chosen;
+  });
+
   ipcMain.handle('reelutha:open-folder', async (_evt, filePath: string) => {
     if (!filePath) return;
     if (fs.existsSync(filePath)) {

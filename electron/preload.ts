@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 const api = {
   getState: () => ipcRenderer.invoke('reelutha:call', 'get_state', {}),
   chooseFolder: () => ipcRenderer.invoke('reelutha:choose-folder'),
+  chooseSingleFolder: () => ipcRenderer.invoke('reelutha:choose-single-folder'),
   setQty: (qty: number) => ipcRenderer.invoke('reelutha:call', 'set_qty', { qty }),
   addMainProfile: (input: unknown) => ipcRenderer.invoke('reelutha:call', 'add_main_profile', input),
   addSubProfile: (groupId: number, input: unknown) =>
@@ -24,6 +25,10 @@ const api = {
   retryGroup: (groupId: number, qty: number, outputFolder: string) =>
     ipcRenderer.invoke('reelutha:call', 'retry_group', { groupId, qty, outputFolder }),
   stopDownload: () => ipcRenderer.invoke('reelutha:call', 'stop_download', {}),
+  inspectSingleVideo: (url: string) =>
+    ipcRenderer.invoke('reelutha:call', 'inspect_single_video', { url }),
+  downloadSingleVideo: (payload: unknown) =>
+    ipcRenderer.invoke('reelutha:call', 'download_single_video', payload),
   openFolder: (filePath: string) => ipcRenderer.invoke('reelutha:open-folder', filePath),
   onProgress: (cb: (progress: unknown) => void) => {
     const handler = (_evt: Electron.IpcRendererEvent, data: unknown) => cb(data);

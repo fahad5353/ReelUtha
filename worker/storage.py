@@ -101,6 +101,28 @@ def build_final_path(
     return candidate
 
 
+def build_single_final_path(
+    output_folder: str,
+    title: str,
+    media_id: str,
+    platform: str,
+    ext: str,
+) -> Path:
+    root = Path(output_folder)
+    root.mkdir(parents=True, exist_ok=True)
+    ext_clean = ext.lstrip(".").lower() or "mp4"
+    stem = sanitize_filename(title, fallback=f"{platform}_{media_id}", max_len=150)
+    candidate = root / f"{stem}.{ext_clean}"
+    if candidate.exists():
+        short_id = sanitize_filename(media_id, fallback="id", max_len=12)[:8]
+        candidate = root / f"{stem} [{short_id}].{ext_clean}"
+        counter = 2
+        while candidate.exists():
+            candidate = root / f"{stem} [{short_id}-{counter}].{ext_clean}"
+            counter += 1
+    return candidate
+
+
 def atomic_move_to_final(staging_path: str, final_path: Path) -> None:
     final_path.parent.mkdir(parents=True, exist_ok=True)
     # If same drive, os.replace is atomic; across drives shutil.move + temp name on target dir

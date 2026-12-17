@@ -257,3 +257,140 @@ def download_media_to_staging(item: MediaItem, staging_dir: str) -> tuple[str, s
                 f.write(r.content)
             return fn, "mp4"
         raise
+
+
+def format_bytes(num_bytes: Optional[int]) -> str:
+    if not num_bytes or num_bytes <= 0:
+        return "Size unknown"
+    if num_bytes >= 1024 * 1024 * 1024:
+        return f"{num_bytes / (1024 * 1024 * 1024):.2f} GB"
+    if num_bytes >= 1024 * 1024:
+        return f"{num_bytes / (1024 * 1024):.1f} MB"
+    return f"{max(1, num_bytes // 1024)} KB"
+
+
+def _detect_single_platform(url: str) -> str:
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("Only HTTP/HTTPS video links are supported.")
+    host = (parsed.hostname or "").lower()
+    if any(d in host for d in ("youtube.com", "youtu.be")):
+        return "youtube"
+    if "instagram.com" in host:
+        return "instagram"
+    if "tiktok.com" in host:
+        return "tiktok"
+    raise ValueError("Only YouTube, Instagram, and TikTok video links are supported.")
+
+
+def inspect_single_video(url: str) -> dict:
+    clean_url = url.strip()
+    if not clean_url.startswith(("http://", "https://")):
+        clean_url = "https://" + clean_url
+    platform = _detect_single_platform(clean_url)
+
+    opts = {"quiet": True, "no_warnings": True, "noplaylist": True}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(clean_url, download=False)
+
+    if not info:
+        raise RuntimeError("Could not read video information.")
+
+    media_id = str(info.get("id") or "video")
+    title = (info.get("title") or "").strip() or f"{platform}_{media_id}"
+    handle = (info.get("uploader_id") or info.get("uploader") or platform).lstrip("@")
+    duration = int(info.get("duration") or 0)
+    formats = info.get("formats") or []
+
+    # Find best audio size for merging video-only streams
+    audio_sizes = [
+        f.get("filesize") or f.get("filesize_approx") or 0
+        for f in formats
+        if f.get("vcodec") == "none" and f.get("acodec") not in (None, "none")
+    ]
+    best_audio_bytes = max(audio_sizes) if audio_sizes else 0
+
+    by_height: dict[int, dict] = {}
+    for f in formats:
+        vcodec = f.get("vcodec")
+        height = f.get("height")
+        if not vcodec or vcodec == "none" or not height:
+            continue
+        has_audio = f.get("acodec") not in (None, "none")
+        raw_size = f.get("filesize") or f.get("filesize_approx") or 0
+        total_size = (raw_size + (0 if has_audio else best_audio_bytes)) if raw_size else 0
+        ext = f.get("ext") or "mp4"
+        tbr = f.get("tbr") or 0
+        score = (1 if ext == "mp4" else 0, 1 if has_audio else 0, tbr)
+
+        existing = by_height.get(int(height))
+        if existing is None or score > existing["_score"]:
+            by_height[int(height)] = {
+                "formatId": str(f["format_id"]),
+                "label": f"{int(height)}p",
+                "ext": "mp4",
+                "height": int(height),
+                "sizeBytes": int(total_size),
+                "sizeText": format_bytes(int(total_size)),
+                "hasAudio": has_audio,
+                "_score": score,
+            }
+
+    options = [
+        {k: v for k, v in opt.items() if k != "_score"}
+        for opt in sorted(by_height.values(), key=lambda x: x["height"], reverse=True)
+    ]
+
+    if not options:
+        raw_size = info.get("filesize") or info.get("filesize_approx") or 0
+        options = [
+            {
+                "formatId": "best",
+                "label": "Best available",
+                "ext": "mp4",
+                "height": 0,
+                "sizeBytes": int(raw_size),
+                "sizeText": format_bytes(int(raw_size)),
+                "hasAudio": True,
+            }
+        ]
+
+    return {
+        "platform": platform,
+        "mediaId": media_id,
+        "title": title,
+        "handle": handle,
+        "canonicalUrl": info.get("webpage_url") or clean_url,
+        "duration": duration,
+        "options": options,
+    }
+
+
+def download_single_video_quality(url: str, format_id: str, has_audio: bool, media_id: str, staging_dir: str) -> tuple[str, str]:
+    import os
+
+    fmt = format_id if (has_audio or format_id == "best") else f"{format_id}+bestaudio[ext=m4a]/{format_id}+bestaudio/{format_id}"
+    out_tmpl = os.path.join(staging_dir, f"single_{media_id}.%(ext)s")
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "format": fmt,
+        "merge_output_format": "mp4",
+        "outtmpl": out_tmpl,
+        "retries": 2,
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+        fn = ydl.prepare_filename(info)
+        if not os.path.exists(fn):
+            mp4_fn = os.path.splitext(fn)[0] + ".mp4"
+            if os.path.exists(mp4_fn):
+                fn = mp4_fn
+        if not os.path.exists(fn):
+            raise RuntimeError("Downloaded file not found.")
+        ext = os.path.splitext(fn)[1].lstrip(".") or "mp4"
+        return fn, ext
+

@@ -89,6 +89,13 @@ test('Phase 2 & 3: Golden Branch UI, anchored menu, and SQLite profile persisten
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText('No profiles saved yet')).toBeVisible();
 
+  // 6. Verify Single Video tab and its separate folder chooser
+  await page.getByRole('tab', { name: 'Single Video' }).click();
+  await expect(page.getByText('Single video download')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Single video folder/i })).toContainText('Choose folder');
+  await expect(page.getByPlaceholder('Paste video or reel link')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check quality' })).toBeVisible();
+
   await app.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
