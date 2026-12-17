@@ -64,10 +64,12 @@ class DownloadRunner:
 
                 self.emit_progress({
                     "running": True,
+                    "groupId": gid,
                     "currentGroup": group_display,
                     "currentItem": "Checking sources...",
                     "completed": total_saved,
                     "total": total_target,
+                    "percent": 0,
                 })
 
                 saved_for_group = self._process_single_group(
@@ -185,13 +187,27 @@ class DownloadRunner:
                 try:
                     self.emit_progress({
                         "running": True,
+                        "groupId": gid,
                         "currentGroup": group_display,
                         "currentItem": item.title[:60],
                         "completed": total_saved_so_far + saved_count,
                         "total": total_target,
+                        "percent": 0,
                     })
 
-                    staging_file, ext = self._download_with_retries(item, staging_dir, retries=2)
+                    def on_dl_progress(pct: int, spd: str) -> None:
+                        self.emit_progress({
+                            "running": True,
+                            "groupId": gid,
+                            "currentGroup": group_display,
+                            "currentItem": item.title[:60],
+                            "completed": total_saved_so_far + saved_count,
+                            "total": total_target,
+                            "percent": pct,
+                            "speed": spd,
+                        })
+
+                    staging_file, ext = self._download_with_retries(item, staging_dir, retries=2, on_progress=on_dl_progress)
                     ok, probe_err = verify_media_ffprobe(staging_file)
                     if not ok:
                         raise RuntimeError(probe_err)
@@ -263,13 +279,13 @@ class DownloadRunner:
 
         return saved_count
 
-    def _download_with_retries(self, item: MediaItem, staging_dir: str, retries: int = 2) -> tuple[str, str]:
+    def _download_with_retries(self, item: MediaItem, staging_dir: str, retries: int = 2, on_progress=None) -> tuple[str, str]:
         last_exc: Exception | None = None
         for _attempt in range(retries + 1):
             if self.stop_event.is_set():
                 raise RuntimeError("Download stopped.")
             try:
-                return download_media_to_staging(item, staging_dir)
+                return download_media_to_staging(item, staging_dir, on_progress=on_progress)
             except Exception as ex:
                 last_exc = ex
         assert last_exc is not None

@@ -73,10 +73,13 @@ export interface SingleVideoInfo {
 
 export interface DownloadProgress {
   running: boolean;
+  groupId?: number;
   currentGroup?: string;
   currentItem?: string;
   completed: number;
   total: number;
+  percent?: number;
+  speed?: string;
   message?: string;
 }
 

@@ -216,7 +216,33 @@ def list_source_items(source: dict, limit: int = 25) -> list[MediaItem]:
     raise SourceUnreachableError(f"Unsupported platform: {platform}")
 
 
-def download_media_to_staging(item: MediaItem, staging_dir: str) -> tuple[str, str]:
+def _make_progress_hook(on_progress):
+    import time
+
+    state = {"last_emit": 0.0, "last_pct": -1}
+
+    def hook(d: dict) -> None:
+        if not on_progress:
+            return
+        status = d.get("status")
+        if status == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            downloaded = d.get("downloaded_bytes") or 0
+            pct = min(99, int(downloaded * 100 / total)) if total > 0 else 0
+            now = time.monotonic()
+            if pct != state["last_pct"] or (now - state["last_emit"]) >= 0.4:
+                state["last_pct"] = pct
+                state["last_emit"] = now
+                spd = d.get("speed")
+                speed_str = f"{spd / (1024 * 1024):.1f} MB/s" if spd and spd >= 1024 * 1024 else (f"{spd / 1024:.0f} KB/s" if spd else "")
+                on_progress(pct, speed_str)
+        elif status == "finished":
+            on_progress(100, "")
+
+    return hook
+
+
+def download_media_to_staging(item: MediaItem, staging_dir: str, on_progress=None) -> tuple[str, str]:
     """
     Download a single MediaItem into `staging_dir`. Returns (staging_file_path, ext).
     """
@@ -230,6 +256,7 @@ def download_media_to_staging(item: MediaItem, staging_dir: str) -> tuple[str, s
         "merge_output_format": "mp4",
         "outtmpl": out_tmpl,
         "retries": 2,
+        "progress_hooks": [_make_progress_hook(on_progress)],
     }
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
@@ -320,20 +347,28 @@ def inspect_single_video(url: str) -> dict:
             continue
         has_audio = f.get("acodec") not in (None, "none")
         raw_size = f.get("filesize") or f.get("filesize_approx") or 0
-        total_size = (raw_size + (0 if has_audio else best_audio_bytes)) if raw_size else 0
+        estimated = False
+        if not raw_size and f.get("tbr") and duration > 0:
+            raw_size = int((float(f["tbr"]) * 1000 / 8) * duration)
+            estimated = True
+        audio_extra = 0 if has_audio else (best_audio_bytes or (int((128 * 1000 / 8) * duration) if duration > 0 and estimated else 0))
+        total_size = (raw_size + audio_extra) if raw_size else 0
         ext = f.get("ext") or "mp4"
         tbr = f.get("tbr") or 0
         score = (1 if ext == "mp4" else 0, 1 if has_audio else 0, tbr)
 
         existing = by_height.get(int(height))
         if existing is None or score > existing["_score"]:
+            size_text = format_bytes(int(total_size))
+            if estimated and total_size > 0:
+                size_text = f"~{size_text}"
             by_height[int(height)] = {
                 "formatId": str(f["format_id"]),
                 "label": f"{int(height)}p",
                 "ext": "mp4",
                 "height": int(height),
                 "sizeBytes": int(total_size),
-                "sizeText": format_bytes(int(total_size)),
+                "sizeText": size_text,
                 "hasAudio": has_audio,
                 "_score": score,
             }
@@ -368,7 +403,7 @@ def inspect_single_video(url: str) -> dict:
     }
 
 
-def download_single_video_quality(url: str, format_id: str, has_audio: bool, media_id: str, staging_dir: str) -> tuple[str, str]:
+def download_single_video_quality(url: str, format_id: str, has_audio: bool, media_id: str, staging_dir: str, on_progress=None) -> tuple[str, str]:
     import os
 
     fmt = format_id if (has_audio or format_id == "best") else f"{format_id}+bestaudio[ext=m4a]/{format_id}+bestaudio/{format_id}"
@@ -381,6 +416,7 @@ def download_single_video_quality(url: str, format_id: str, has_audio: bool, med
         "merge_output_format": "mp4",
         "outtmpl": out_tmpl,
         "retries": 2,
+        "progress_hooks": [_make_progress_hook(on_progress)],
     }
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)

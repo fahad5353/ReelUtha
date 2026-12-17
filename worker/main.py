@@ -75,13 +75,27 @@ def main() -> None:
                             "currentItem": params["title"][:60],
                             "completed": 0,
                             "total": 1,
+                            "percent": 0,
                         })
+
+                        def on_single_progress(pct: int, spd: str) -> None:
+                            emit_progress({
+                                "running": True,
+                                "currentGroup": "Single Video",
+                                "currentItem": params["title"][:60],
+                                "completed": 0,
+                                "total": 1,
+                                "percent": pct,
+                                "speed": spd,
+                            })
+
                         staging_file, ext = download_single_video_quality(
                             params["url"],
                             params["formatId"],
                             bool(params.get("hasAudio", True)),
                             params["mediaId"],
                             staging_dir,
+                            on_progress=on_single_progress,
                         )
                         ok, probe_err = verify_media_ffprobe(staging_file)
                         if not ok:

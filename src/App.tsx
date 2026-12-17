@@ -288,11 +288,21 @@ export function App() {
 
       {isRunning && (
         <div className="progress-banner" role="status">
-          <div>
-            <strong>Downloading</strong>{' '}
-            {progress.currentGroup ? `· ${progress.currentGroup}` : ''}
-            {progress.currentItem ? ` — ${progress.currentItem}` : ''}
-            {progress.total > 0 ? ` (${progress.completed}/${progress.total})` : ''}
+          <div className="progress-main">
+            <div>
+              <strong>Downloading</strong>{' '}
+              {progress.currentGroup ? `· ${progress.currentGroup}` : ''}
+              {progress.currentItem ? ` — ${progress.currentItem}` : ''}
+              {progress.total > 0 ? ` (${progress.completed}/${progress.total})` : ''}
+              {typeof progress.percent === 'number' ? ` · ${progress.percent}%` : ''}
+              {progress.speed ? ` (${progress.speed})` : ''}
+            </div>
+            <div className="progress-track">
+              <div
+                className="progress-fill"
+                style={{ width: `${Math.max(2, Math.min(100, progress.percent ?? 0))}%` }}
+              />
+            </div>
           </div>
           <button type="button" className="btn stop" onClick={() => void handleStop()}>
             <UiIcon name="stop" size={14} /> Stop
@@ -499,12 +509,16 @@ export function App() {
                         {main.lastTitle && <div className="caption">{main.lastTitle}</div>}
                         <span
                           className={`state ${
-                            main.lastStatus?.includes('New') || main.lastStatus?.includes('Older')
+                            (isRunning && progress.groupId === g.id) ||
+                            main.lastStatus?.includes('New') ||
+                            main.lastStatus?.includes('Older')
                               ? 'fresh'
                               : ''
                           }`}
                         >
-                          {main.lastStatus || 'Ready'}
+                          {isRunning && progress.groupId === g.id
+                            ? `Downloading ${progress.percent ?? 0}%`
+                            : main.lastStatus || 'Ready'}
                         </span>
 
                         <button

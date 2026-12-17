@@ -334,6 +334,27 @@ input[type='checkbox'] {
   font-size: 13px;
 }
 
+.progress-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.progress-track {
+  height: 6px;
+  background: #241a15;
+  border-radius: 99px;
+  overflow: hidden;
+  border: 1px solid #4c372a;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--hot), var(--gold));
+  border-radius: 99px;
+}
+
 .group {
   border-bottom: 1px solid var(--edge);
   padding: 10px 0;
