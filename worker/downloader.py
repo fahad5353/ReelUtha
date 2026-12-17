@@ -40,6 +40,7 @@ class DownloadRunner:
         self.stop_event.clear()
         total_saved = 0
         total_target = len(group_ids) * qty
+        partial_notes: list[str] = []
 
         cur = self.db.conn.cursor()
         cur.execute(
@@ -76,6 +77,8 @@ class DownloadRunner:
                     group, group_display, qty, output_folder, total_saved, total_target
                 )
                 total_saved += saved_for_group
+                if 0 < saved_for_group < qty:
+                    partial_notes.append(f"{group_display} ({saved_for_group} of {qty})")
 
             status = "stopped" if self.stop_event.is_set() else "completed"
             self.db.conn.execute(
@@ -84,10 +87,11 @@ class DownloadRunner:
             )
             self.db.conn.commit()
 
+            partial_suffix = f" Partial: {', '.join(partial_notes)}." if partial_notes else ""
             msg = (
-                f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
+                f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}.{partial_suffix}"
                 if self.stop_event.is_set()
-                else f"Done. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
+                else f"Done. Saved {total_saved} video{'s' if total_saved != 1 else ''}.{partial_suffix}"
             )
             final_progress = {
                 "running": False,
@@ -260,22 +264,25 @@ class DownloadRunner:
         # Update group errors cleanly
         if saved_count >= qty:
             self.db.clear_group_error(gid)
-        elif scan_error is not None:
-            h, t, r, k = scan_error
-            self.db.set_group_error(gid, group_display, h, t, r, k)
-        elif saved_count == 0:
-            reason = last_dl_error or "No unused videos. Update this profile."
-            kind = "unreachable" if last_dl_error else "empty"
-            self.db.set_group_error(gid, group_display, sources[0]["handle"], sources[0]["tab"], reason, kind)
-        else:
+        elif 0 < saved_count < qty:
+            reason = f"Only {saved_count} of {qty} videos available"
+            if scan_error is not None:
+                reason = f"{reason} ({scan_error[2]})"
             self.db.set_group_error(
                 gid,
                 group_display,
                 sources[0]["handle"],
                 sources[0]["tab"],
-                f"Only {saved_count} of {qty} videos available",
+                reason,
                 "partial",
             )
+        elif scan_error is not None:
+            h, t, r, k = scan_error
+            self.db.set_group_error(gid, group_display, h, t, r, k)
+        else:
+            reason = last_dl_error or "No unused videos. Update this profile."
+            kind = "unreachable" if last_dl_error else "empty"
+            self.db.set_group_error(gid, group_display, sources[0]["handle"], sources[0]["tab"], reason, kind)
 
         return saved_count
 

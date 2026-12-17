@@ -58,6 +58,7 @@ export function App() {
       setState((prev) => (prev ? { ...prev, progress } : prev));
       if (!progress.running) {
         setRunLock(false);
+        if (progress.message) setToast(progress.message);
         void bridge.getState().then((fresh) => syncState(fresh));
       }
     });
