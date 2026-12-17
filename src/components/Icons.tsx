@@ -25,17 +25,11 @@ export function ReelUthaLogo() {
 export function HeroCenter() {
   return (
     <div className="hero" aria-hidden="true">
-      <svg className="trim" viewBox="0 0 150 30" stroke="#de9746">
-        <path d="M1 15h123M50 9h62M50 21h62" />
-        <path fill="#ffd381" d="M128 15l6-6 6 6-6 6Z" />
-      </svg>
+      <div className="hero-line hero-line-left" />
       <div className="orb">
-        <UiIcon name="download" size={24} />
+        <UiIcon name="download" size={21} />
       </div>
-      <svg className="trim" viewBox="0 0 150 30" stroke="#de9746">
-        <path d="M1 15h123M50 9h62M50 21h62" />
-        <path fill="#ffd381" d="M128 15l6-6 6 6-6 6Z" />
-      </svg>
+      <div className="hero-line hero-line-right" />
     </div>
   );
 }

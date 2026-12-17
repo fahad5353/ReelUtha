@@ -96,25 +96,30 @@ select:focus-visible {
 }
 
 .orb {
-  width: 50px;
-  height: 50px;
+  width: 46px;
+  height: 46px;
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #ffb35c, var(--hot));
+  background: var(--hot);
+  border: 1.5px solid #ffb35c;
   border-radius: 50%;
-  box-shadow: 0 0 32px #ff97312b;
+  margin: 0 12px;
   color: #fff9ed;
   flex: none;
 }
 
-.trim {
+.hero-line {
+  height: 1px;
   width: 38%;
-  max-width: 220px;
-  color: var(--gold);
+  max-width: 170px;
 }
 
-.trim:last-child {
-  transform: scaleX(-1);
+.hero-line-left {
+  background: linear-gradient(90deg, transparent, #de9746);
+}
+
+.hero-line-right {
+  background: linear-gradient(270deg, transparent, #de9746);
 }
 
 .btn {
