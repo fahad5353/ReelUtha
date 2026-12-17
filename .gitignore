@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-electron/
 release/
+worker_dist/
 build/
 __pycache__/
 *.pyc

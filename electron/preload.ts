@@ -1,0 +1,35 @@
+import { contextBridge, ipcRenderer } from 'electron';
+
+const api = {
+  getState: () => ipcRenderer.invoke('reelutha:call', 'get_state', {}),
+  chooseFolder: () => ipcRenderer.invoke('reelutha:choose-folder'),
+  setQty: (qty: number) => ipcRenderer.invoke('reelutha:call', 'set_qty', { qty }),
+  addMainProfile: (input: unknown) => ipcRenderer.invoke('reelutha:call', 'add_main_profile', input),
+  addSubProfile: (groupId: number, input: unknown) =>
+    ipcRenderer.invoke('reelutha:call', 'add_sub_profile', { groupId, ...(input as object) }),
+  editNickname: (sourceId: number, nickname: string) =>
+    ipcRenderer.invoke('reelutha:call', 'edit_nickname', { sourceId, nickname }),
+  moveSubProfile: (groupId: number, sourceId: number, direction: 'up' | 'down') =>
+    ipcRenderer.invoke('reelutha:call', 'move_sub_profile', { groupId, sourceId, direction }),
+  replaceMainProfile: (groupId: number, input: unknown) =>
+    ipcRenderer.invoke('reelutha:call', 'replace_main_profile', { groupId, ...(input as object) }),
+  deleteSubProfile: (groupId: number, sourceId: number) =>
+    ipcRenderer.invoke('reelutha:call', 'delete_sub_profile', { groupId, sourceId }),
+  deleteMainProfile: (groupId: number, options: unknown) =>
+    ipcRenderer.invoke('reelutha:call', 'delete_main_profile', { groupId, ...(options as object) }),
+  deleteGroup: (groupId: number) =>
+    ipcRenderer.invoke('reelutha:call', 'delete_group', { groupId }),
+  startDownload: (groupIds: number[], qty: number, outputFolder: string) =>
+    ipcRenderer.invoke('reelutha:call', 'start_download', { groupIds, qty, outputFolder }),
+  retryGroup: (groupId: number, qty: number, outputFolder: string) =>
+    ipcRenderer.invoke('reelutha:call', 'retry_group', { groupId, qty, outputFolder }),
+  stopDownload: () => ipcRenderer.invoke('reelutha:call', 'stop_download', {}),
+  openFolder: (filePath: string) => ipcRenderer.invoke('reelutha:open-folder', filePath),
+  onProgress: (cb: (progress: unknown) => void) => {
+    const handler = (_evt: Electron.IpcRendererEvent, data: unknown) => cb(data);
+    ipcRenderer.on('reelutha:progress', handler);
+    return () => ipcRenderer.removeListener('reelutha:progress', handler);
+  },
+};
+
+contextBridge.exposeInMainWorld('reelutha', api);

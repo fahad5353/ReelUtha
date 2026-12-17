@@ -1,0 +1,276 @@
+import json
+import os
+import tempfile
+import threading
+from typing import Any, Callable
+
+from adapters import (
+    SourceUnreachableError,
+    TabMismatchError,
+    download_media_to_staging,
+    list_source_items,
+)
+from db import Database, utc_now_iso
+from selection import MediaItem, classify_source_items, select_group_candidates
+from storage import (
+    atomic_move_to_final,
+    build_final_path,
+    compute_sha256,
+    verify_media_ffprobe,
+)
+
+
+class DownloadRunner:
+    def __init__(self, db: Database, emit_progress: Callable[[dict[str, Any]], None]):
+        self.db = db
+        self.emit_progress = emit_progress
+        self.stop_event = threading.Event()
+        self.active = False
+
+    def request_stop(self) -> None:
+        self.stop_event.set()
+
+    def run_groups(self, group_ids: list[int], qty: int, output_folder: str) -> dict[str, Any]:
+        if self.active:
+            raise RuntimeError("A download run is already in progress.")
+        if not output_folder or not os.path.isdir(output_folder):
+            raise RuntimeError("Choose a valid existing output folder.")
+
+        self.active = True
+        self.stop_event.clear()
+        total_saved = 0
+        total_target = len(group_ids) * qty
+
+        cur = self.db.conn.cursor()
+        cur.execute(
+            "INSERT INTO jobs(started_at, status, qty, output_folder) VALUES(?, 'running', ?, ?)",
+            (utc_now_iso(), qty, output_folder),
+        )
+        job_id = cur.lastrowid
+        self.db.conn.commit()
+
+        try:
+            state_snapshot = self.db.get_full_state()
+            group_map = {g["id"]: g for g in state_snapshot["groups"]}
+
+            for gid in group_ids:
+                if self.stop_event.is_set():
+                    break
+                group = group_map.get(gid)
+                if not group:
+                    continue
+                main_src = group["sources"][0]
+                group_display = main_src["nickname"].strip() or f"@{main_src['handle']}"
+
+                self.emit_progress({
+                    "running": True,
+                    "currentGroup": group_display,
+                    "currentItem": "Checking sources...",
+                    "completed": total_saved,
+                    "total": total_target,
+                })
+
+                saved_for_group = self._process_single_group(
+                    group, group_display, qty, output_folder, total_saved, total_target
+                )
+                total_saved += saved_for_group
+
+            status = "stopped" if self.stop_event.is_set() else "completed"
+            self.db.conn.execute(
+                "UPDATE jobs SET finished_at = ?, status = ? WHERE id = ?",
+                (utc_now_iso(), status, job_id),
+            )
+            self.db.conn.commit()
+
+            msg = (
+                f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
+                if self.stop_event.is_set()
+                else f"Done. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
+            )
+            final_progress = {
+                "running": False,
+                "completed": total_saved,
+                "total": total_target,
+                "message": msg,
+            }
+            self.emit_progress(final_progress)
+            return final_progress
+        finally:
+            self.active = False
+
+    def _process_single_group(
+        self,
+        group: dict[str, Any],
+        group_display: str,
+        qty: int,
+        output_folder: str,
+        total_saved_so_far: int,
+        total_target: int,
+    ) -> int:
+        gid = group["id"]
+        sources = group["sources"]
+        sources_items: list[tuple[int, list[MediaItem], list[MediaItem]]] = []
+        scan_error: tuple[str, str, str, str] | None = None
+
+        for src in sources:
+            if self.stop_event.is_set():
+                break
+            sid = src["id"]
+            row = self.db.conn.execute(
+                "SELECT last_scan_ts, last_scan_ids FROM sources WHERE id = ?",
+                (sid,),
+            ).fetchone()
+            last_scan_ts = row["last_scan_ts"] if row else None
+            last_scan_ids = set(json.loads(row["last_scan_ids"] or "[]")) if row else set()
+            pending_rows = self.db.conn.execute(
+                "SELECT media_id FROM pending_items WHERE source_id = ? AND is_new = 1",
+                (sid,),
+            ).fetchall()
+            pending_new_ids = {r["media_id"] for r in pending_rows}
+
+            try:
+                raw_items = list_source_items(src, limit=max(8, qty * 3))
+                new_items, older_items, new_ts, new_ids = classify_source_items(
+                    raw_items, last_scan_ts, last_scan_ids, pending_new_ids
+                )
+                # Update checkpoint only on successful scan
+                self.db.conn.execute(
+                    "UPDATE sources SET last_scanned_at = ?, last_scan_ts = ?, last_scan_ids = ?, last_scan_error = NULL WHERE id = ?",
+                    (utc_now_iso(), new_ts, json.dumps(new_ids), sid),
+                )
+                for ni in new_items:
+                    self.db.conn.execute(
+                        """
+                        INSERT INTO pending_items(source_id, platform, media_id, canonical_url, title, publish_ts, is_new)
+                        VALUES(?, ?, ?, ?, ?, ?, 1)
+                        ON CONFLICT(source_id, platform, media_id) DO NOTHING
+                        """,
+                        (sid, ni.platform, ni.media_id, ni.canonical_url, ni.title, ni.publish_ts),
+                    )
+                self.db.conn.commit()
+                sources_items.append((src["position"], new_items, older_items))
+            except TabMismatchError as ex:
+                self.db.conn.execute(
+                    "UPDATE sources SET last_scan_error = ? WHERE id = ?",
+                    (str(ex), sid),
+                )
+                self.db.conn.commit()
+                if scan_error is None:
+                    scan_error = (src["handle"], src["tab"], str(ex), "tab_mismatch")
+            except SourceUnreachableError as ex:
+                # Do NOT advance checkpoint on failure
+                self.db.conn.execute(
+                    "UPDATE sources SET last_scan_error = ? WHERE id = ?",
+                    (str(ex), sid),
+                )
+                self.db.conn.commit()
+                if scan_error is None:
+                    scan_error = (src["handle"], src["tab"], str(ex), "unreachable")
+
+        # Select candidates
+        def is_used(platform: str, media_id: str) -> bool:
+            return self.db.is_downloaded(platform, media_id)
+
+        # Fetch enough candidates (qty + extra in case a download fails and we fall back to next candidate)
+        candidates = select_group_candidates(sources_items, qty=qty + 4, is_used_fn=is_used)
+        saved_count = 0
+        last_dl_error = ""
+
+        with tempfile.TemporaryDirectory(prefix="reelutha_") as staging_dir:
+            for item in candidates:
+                if saved_count >= qty or self.stop_event.is_set():
+                    break
+                if not self.db.reserve_media(item.platform, item.media_id):
+                    continue
+                try:
+                    self.emit_progress({
+                        "running": True,
+                        "currentGroup": group_display,
+                        "currentItem": item.title[:60],
+                        "completed": total_saved_so_far + saved_count,
+                        "total": total_target,
+                    })
+
+                    staging_file, ext = self._download_with_retries(item, staging_dir, retries=2)
+                    ok, probe_err = verify_media_ffprobe(staging_file)
+                    if not ok:
+                        raise RuntimeError(probe_err)
+
+                    sha = compute_sha256(staging_file)
+                    if self.db.is_sha256_downloaded(sha):
+                        # Identical bytes already saved globally; skip without counting toward quota
+                        self.db.release_reservation(item.platform, item.media_id)
+                        continue
+
+                    final_path = build_final_path(
+                        output_folder=output_folder,
+                        main_display_name=group_display,
+                        title=item.title,
+                        media_id=item.media_id,
+                        platform=item.platform,
+                        ext=ext,
+                    )
+                    atomic_move_to_final(staging_file, final_path)
+
+                    self.db.record_download(
+                        platform=item.platform,
+                        media_id=item.media_id,
+                        group_name=group_display,
+                        source_handle=item.source_handle,
+                        source_tab=item.source_tab,
+                        title=item.title,
+                        file_path=str(final_path),
+                        file_sha256=sha,
+                    )
+                    self.db.conn.execute(
+                        "DELETE FROM pending_items WHERE source_id = ? AND platform = ? AND media_id = ?",
+                        (item.source_id, item.platform, item.media_id),
+                    )
+                    self.db.conn.execute(
+                        "UPDATE sources SET last_title = ?, last_status = ? WHERE id = ?",
+                        (item.title[:100], "● New video" if item.is_new else "Older · Unused", item.source_id),
+                    )
+                    self.db.conn.commit()
+                    saved_count += 1
+                except OSError as os_err:
+                    self.db.release_reservation(item.platform, item.media_id)
+                    last_dl_error = f"Storage error: {os_err}"
+                    scan_error = (item.source_handle, item.source_tab, last_dl_error, "storage")
+                    break
+                except Exception as ex:
+                    self.db.release_reservation(item.platform, item.media_id)
+                    last_dl_error = str(ex)
+
+        # Update group errors cleanly
+        if saved_count >= qty:
+            self.db.clear_group_error(gid)
+        elif scan_error is not None:
+            h, t, r, k = scan_error
+            self.db.set_group_error(gid, group_display, h, t, r, k)
+        elif saved_count == 0:
+            reason = last_dl_error or "No unused videos. Update this profile."
+            kind = "unreachable" if last_dl_error else "empty"
+            self.db.set_group_error(gid, group_display, sources[0]["handle"], sources[0]["tab"], reason, kind)
+        else:
+            self.db.set_group_error(
+                gid,
+                group_display,
+                sources[0]["handle"],
+                sources[0]["tab"],
+                f"Only {saved_count} of {qty} videos available",
+                "partial",
+            )
+
+        return saved_count
+
+    def _download_with_retries(self, item: MediaItem, staging_dir: str, retries: int = 2) -> tuple[str, str]:
+        last_exc: Exception | None = None
+        for _attempt in range(retries + 1):
+            if self.stop_event.is_set():
+                raise RuntimeError("Download stopped.")
+            try:
+                return download_media_to_staging(item, staging_dir)
+            except Exception as ex:
+                last_exc = ex
+        assert last_exc is not None
+        raise last_exc

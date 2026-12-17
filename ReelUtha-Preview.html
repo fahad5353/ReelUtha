@@ -1,0 +1,298 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ReelUtha • Golden Branch</title><body>
+<div id="rufive"><div class="wp v0" aria-label="Golden Branch"></div></div>
+<style>
+
+#rufive .wp{container-type:inline-size;color-scheme:dark;min-height:650px;background:#291e18;color:#fff2de;font:14px/1.4 'Segoe UI',sans-serif;--gold:#ffcc78;--mut:#d4bca9;--edge:#574135;--tile:#35271f;overflow-wrap:anywhere;border-radius:16px;padding:16px 3.5% 24px}
+#rufive .wp,#rufive .wp *{box-sizing:border-box;transition:none;animation:none}
+#rufive .wp :is(button,input,select){font:inherit;color:inherit;background:transparent;min-width:0;border:0}
+#rufive .wp :is(button,.bar,.person,.account,.head,.folder,.hero,form,.tools,.subline){display:flex;align-items:center;gap:10px}
+#rufive .wp button{font-weight:600;justify-content:center;padding:9px 13px;font-size:13px;border-radius:var(--round);border:1px solid var(--edge);color:var(--gold);max-width:100%}
+#rufive .wp button:hover{background:#493329}
+#rufive .wp .hero{justify-content:center;position:relative;gap:0;height:66px}
+#rufive .wp .orb{width:62px;height:62px;display:grid;place-items:center;background:linear-gradient(145deg,#ffb35c,var(--hot));border-radius:50%;box-shadow:0 0 38px #ff97312b;color:#fff9ed;flex:none}
+#rufive .wp .trim{width:27%;max-width:235px;color:var(--gold)}
+#rufive .wp .trim:last-child{transform:scaleX(-1)}
+#rufive .wp .folder{justify-content:center;gap:4px;color:var(--mut);font-size:13px}
+#rufive .wp select{padding:5px 0;max-width:155px}
+#rufive .wp option{background:#37281f}
+#rufive .wp .bar{justify-content:space-between;flex-wrap:wrap;gap:12px}
+#rufive .wp .head{justify-content:space-between;margin:17px 0 10px;flex-wrap:wrap}
+#rufive .wp h2{font:650 19px/1.25 'Segoe UI',sans-serif;letter-spacing:-.45px;margin:0}
+#rufive .wp .go{background:var(--hot);color:white;border:none;padding:13px 23px;font-size:15px;border-radius:32px;box-shadow:0 4px 14px #180c0630}
+#rufive .wp .go:hover{filter:brightness(1.12)}
+#rufive .wp form{padding:5px 6px 5px 15px;border:1px solid #624c3d;border-radius:28px;background:#372a23;flex:1;min-width:0}
+#rufive .wp input{flex:1;width:100%;padding:6px 0}
+#rufive .wp input::placeholder{color:#c7ac99}
+#rufive .wp form button{color:#382114;background:#ffedcf;border-radius:24px;padding:8px 16px;border:0}
+#rufive .wp form button:hover{background:#ffd390}
+#rufive .wp .tools{margin:14px auto 18px;max-width:840px;flex-wrap:wrap}
+#rufive .wp .center{margin:12px auto 18px}
+#rufive .wp .person{flex:1;min-width:120px;text-align:left;color:#fff1de}
+#rufive .wp .person b{font-size:14px;font-weight:600}
+#rufive .wp small{display:block;color:var(--mut);font-size:12px;font-weight:400}
+#rufive .wp .social{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;flex:none}
+#rufive .wp .social svg{width:20px;height:20px}
+#rufive .wp .account{padding:12px 0;flex-wrap:wrap}
+#rufive .wp .caption{flex:1;min-width:110px;color:#eedbc7;font-size:13px}
+#rufive .wp .state{font-size:12px;color:var(--mut);min-width:84px;text-align:right}
+#rufive .wp .fresh{color:var(--gold);font-weight:600}
+#rufive .wp .hit{background:#49321e;border-radius:var(--round);padding:10px}
+#rufive .wp .group{border-bottom:1px solid var(--edge);padding:4px 0}
+#rufive .wp .children{margin:0 0 10px 16px;padding-left:24px;position:relative}
+#rufive .wp .children>.account{position:relative}
+#rufive .wp .children>.account:before{content:'';position:absolute;width:16px;height:100%;left:-24px;bottom:50%;border:solid #906744;border-width:0 0 1px 1px;border-radius:0 0 0 10px}
+#rufive .wp .children>.account:first-child:before{height:58%}
+#rufive .wp .plus{font-size:12px;padding:7px 11px}
+#rufive .wp .summary{color:var(--gold);font-size:13px;margin:6px 0 10px}
+#rufive .wp .panel{padding:16px;border:1px solid var(--edge);border-radius:var(--round);background:var(--tile);min-width:0}
+
+#rufive .wp{--hot:#bc4616;--round:14px;min-height:790px;padding:15px 3%;font-size:13px}
+#rufive .wp *{min-width:0}
+#rufive .wp .top{display:grid;grid-template-columns:1fr 1.3fr 1fr;align-items:center}
+#rufive .wp .brand{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:800;letter-spacing:-1px}
+#rufive .wp .brand svg{width:51px;flex:none}
+#rufive .wp .brand span{color:#ff7738}
+#rufive .wp .orb{width:52px;height:52px}
+#rufive .wp .trim{width:38%}
+#rufive .wp .folder{justify-self:end;text-align:left;border:none;padding:6px;gap:8px}
+#rufive .wp .folder b{color:#ffebcf}
+#rufive .wp .controls,#rufive .wp .line,#rufive .wp .selection,#rufive .wp .actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#rufive .wp .controls{justify-content:center;margin:14px 0 20px}
+#rufive .wp .count{display:flex;align-items:center;gap:9px;color:var(--mut);font-size:13px}
+#rufive .wp input:not([type=checkbox]),#rufive .wp select{border:1px solid #745543;background:#241a15;padding:10px 12px;border-radius:10px;width:100%;color:#fff2e1}
+#rufive .wp input[type=number]{width:67px;font-weight:700;color:var(--gold)}
+#rufive .wp input[type=checkbox]{width:17px;height:17px;flex:none;accent-color:#e86322;margin:0}
+#rufive .wp button{gap:5px;padding:7px 10px}
+#rufive .wp .go{padding:12px 21px}
+#rufive .wp button:disabled{opacity:.48}
+#rufive .wp .lite{border:0;color:#ecd1b7;padding:6px}
+#rufive .wp .active,#rufive .wp button[aria-pressed=true]{background:#54351f;color:var(--gold);border-color:#a36b37}
+#rufive .wp .actions{margin:15px 0 10px;justify-content:space-between}
+#rufive .wp .selection{color:#d9bfa7;margin:10px 0}
+#rufive .wp .selection button{padding:4px 6px;font-size:12px}
+#rufive .wp .selection strong{margin-left:auto}
+#rufive .wp .box{padding:14px;background:var(--tile);border-radius:var(--round);border:1px solid var(--edge)}
+#rufive .wp .group{padding:12px 0}
+#rufive .wp .account{padding:9px 6px;gap:8px}
+#rufive .wp .person{min-width:125px;flex:1}
+#rufive .wp .caption{flex:1;min-width:110px}
+#rufive .wp .state{min-width:auto}
+#rufive .wp .children{margin:3px 0 4px 24px}
+#rufive .wp .children .person b{font-size:13px}
+#rufive .wp .error{color:#ffab90}
+#rufive .wp .rule{margin:11px 0;color:#dfc1a4;font-size:12px}
+#rufive .wp .duo{display:grid;grid-template-columns:34% 1fr;gap:14px;align-items:start}
+#rufive .wp .cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#rufive .wp .cards .account .caption{flex-basis:100%;order:4}
+#rufive .wp .choice{flex:1;justify-content:start;text-align:left}
+#rufive .wp .choice .person{min-width:0}
+#rufive .wp .side{display:grid;gap:8px}
+#rufive .wp .plan{display:grid;grid-template-columns:1.35fr 1fr;gap:15px;align-items:start}
+#rufive .wp .file{padding:9px 0;border-bottom:1px solid var(--edge)}
+#rufive .wp .file b{color:#ffda9c}
+#rufive .wp .edit{display:grid;gap:12px;max-width:610px;margin:20px auto;padding:20px}
+#rufive .wp .edit label{display:grid;gap:6px}
+#rufive .wp .edit h2{font-size:20px}
+#rufive .wp .picker{background:#202022;border-color:#555;color:#f7f7f7;border-radius:10px}
+#rufive .wp .picker button{color:#eee;border-color:#606064;border-radius:5px}
+#rufive .wp .picker input{background:#18181a;border-color:#555}
+#rufive .wp .picker .folders{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#rufive .wp .picker .folders button{justify-content:start;padding:14px}
+#rufive .wp .folders svg{color:#ffce69}
+#rufive .wp .picker .confirm{background:#a5d8ff;color:#142535}
+#rufive .wp .toast{color:#ffda94;margin:10px 0}
+#rufive .wp .tag{font-size:11px;color:#dec0a6;text-transform:uppercase;letter-spacing:1px}
+#rufive .wp .wide{width:100%}
+#rufive .wp .right{margin-left:auto}
+#rufive .wp .rank{color:var(--gold);font-weight:700}
+#rufive .wp .linkbar{display:flex;gap:8px;align-items:center;margin:12px 0}
+#rufive .wp .linkbar input{flex:1;border-radius:24px;padding:12px 18px}
+#rufive .wp .linkbar button{padding:11px 15px;border-radius:24px;background:#ffecd0;color:#382416}
+@container(max-width:750px){
+#rufive .wp .duo,#rufive .wp .plan,#rufive .wp .cards{grid-template-columns:1fr}
+#rufive .wp .top{grid-template-columns:1fr 1fr}
+#rufive .wp .hero{grid-row:2;grid-column:1/-1}
+#rufive .wp .brand{font-size:18px;gap:4px}
+#rufive .wp .brand svg{width:36px}
+#rufive .wp .account .caption{flex-basis:100%;order:5}
+#rufive .wp .children{margin-left:3px;padding-left:19px}
+#rufive .wp .children>.account:before{left:-18px;width:13px}
+#rufive .wp .picker .folders{grid-template-columns:1fr}
+#rufive .wp .box{padding:10px}
+#rufive .wp .person{min-width:104px}
+#rufive .wp .selection strong{margin-left:0}
+}
+body{background:#201711;margin:0;padding:2vw;color:#ffebcf;font:13px "Segoe UI",sans-serif}#rufive{max-width:990px;margin:auto}button,select,input[type=checkbox]{cursor:pointer}button:disabled{cursor:default}footer{text-align:center;padding:15px}
+#rufive .wp .pop{position:fixed;z-index:10;background:#39291f;border:1px solid #755137;border-radius:13px;padding:6px;box-shadow:0 12px 34px #12090199;width:min(238px,95vw);max-height:85vh;overflow:auto}
+#rufive .wp .pop button{border:0;justify-content:flex-start;width:100%;padding:10px;color:#ffe9ce;border-radius:8px}
+#rufive .wp .pop .error{color:#ff9c80}#rufive .wp .pop .line{display:block}#rufive .wp .pop .edit{margin:0;padding:8px;border:0}#rufive .wp .pop .edit button{width:auto}
+#rufive .wp .pop:has(.edit){width:min(315px,95vw)}
+#rufive .wp .orb svg{width:26px;height:26px}#rufive .wp .lite[aria-expanded=true]{background:#63432d}
+</style><footer>Interactive preview · Sample data only · No files are downloaded</footer>
+<script>
+(()=>{
+const root=document.getElementById('rufive')
+function badge(i){return '<span class="social" style="background:'+['#e42e30','linear-gradient(35deg,#ff922b,#df196d,#743be1)','#101118'][i]+'"><svg viewBox="0 0 24 24" fill="white">'+['<rect x="1" y="5" width="22" height="14" rx="5"/><path fill="#e42e30" d="M10 8v8l6-4Z"/>','<g stroke="white" stroke-width="2" fill="none"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17" cy="7" r="1.3"/>','<path d="M13 2h4q0 5 5 5v4q-3 0-5-2v7a6.5 6.5 0 1 1-8-6v4a2.6 2.6 0 1 0 4 2Z"/>'][i]+'</svg></span>'}
+const logo='<div class="brand"><svg viewBox="0 0 100 88" aria-label="ReelUtha"><rect fill="#f56921" x="29" y="2" width="58" height="39" rx="10"/><path fill="#291e18" d="M50 11Q50 9 53 10L70 20Q73 22 70 24L53 34Q50 35 50 32Z"/><path fill="#ffefd7" d="M2 80Q12 46 33 47L63 50Q72 51 66 58Q60 64 39 60Q53 70 71 58L91 44Q101 40 98 49L65 76Q59 81 48 78L30 73Q24 72 7 85Q0 89 2 80Z"/></svg><div>Reel<span>Utha</span></div></div>'
+const icon=n=>'<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+({download:'M12 3v13m-6-6 6 6 6-6M3 16v5h18v-5',folder:'M2 5h7l3 3h10v12H2Z','chevron-down':'M6 9l6 6 6-6','chevron-up':'M6 15l6-6 6 6',ellipsis:'M4 12h.5M12 12h.5M20 12h.5'}[n]||'')+'"/></svg>'
+const hero='<div class="hero"><svg class="trim" viewBox="0 0 150 30" stroke="#de9746"><path d="M1 15h123M50 9h62M50 21h62"/><path fill="#ffd381" d="M128 15l6-6 6 6-6 6Z"/></svg><div class="orb">'+icon('download')+'</div><svg class="trim" viewBox="0 0 150 30" stroke="#de9746"><path d="M1 15h123M50 9h62M50 21h62"/><path fill="#ffd381" d="M128 15l6-6 6 6-6 6Z"/></svg></div>'
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const btn=(a,t,c='',more='')=>'<button class="cursor-interaction '+c+'" data-a="'+a+'" '+more+'>'+t+'</button>'
+const account=(user,p,tab,nick,fresh=[],older=[])=>({user,p,tab,nick,fresh,older})
+const name=a=>a.nick||'@'+a.user
+root.querySelectorAll('.wp').forEach((app,k)=>{
+const saved=new Set()
+const groups=[
+[account('lahorediary',0,'Videos','Lahore Diary',[],['Old Lahore at dawn','Sunday bazaar']),account('lahore.reels',1,'Reels','',['Lahore ki shaam','Street food tour']),account('lahoreclips',2,'Posts','',['A walk through Anarkali'])],
+[account('northbound',0,'Shorts','Hunza Trips',['Hunza in winter'],['Morning light']),account('north.photos',1,'Reels','',['Snowfall in Passu'])],
+[account('citybeats',2,'Posts','',[],['Night drive']),account('beats.pk',1,'Reels','',[],['Rooftop music'])],
+[account('dailyframes',1,'Reels','Daily Frames')]]
+const key=(a,t)=>[a.p,a.user.toLowerCase(),a.tab,t].join('|')
+const selected=new Set([0,1,2]),expanded=new Set([0])
+let folder='D:/Videos',qty=1,focus=0,mode='',edit=null,tab='Profiles',msg='',logs=[],draft=''
+const path=(g,t)=>folder.replace(/[/]$/,'')+'/'+name(g[0])+'/'+t+'.mp4'
+function plan(){
+let seen=new Set(saved)
+return groups.map((g,i)=>{
+const list=[]
+for(const type of ['fresh','older']){
+const all=g.flatMap((a,j)=>a[type].map((t,r)=>({a,j,t,r,type,id:key(a,t)})))
+if(type==='older')all.sort((a,b)=>a.r-b.r||a.j-b.j)
+for(const v of all)if(list.length<qty&&!seen.has(v.id)){list.push(v);if(selected.has(i))seen.add(v.id)}
+}
+return list
+})
+}
+const person=a=>'<div class="person">'+badge(a.p)+'<div><b>'+esc(name(a))+'</b><small>'+(a.nick?'@'+esc(a.user)+' · ':'')+['YouTube','Instagram','TikTok'][a.p]+' · '+a.tab+'</small></div></div>'
+const check=i=>'<input class="cursor-interaction" type="checkbox" aria-label="Select '+esc(name(groups[i][0]))+'" data-check="'+i+'" '+(selected.has(i)?'checked':'')+'>'
+const more=(i,j)=>btn('manage:'+i+':'+j,icon('ellipsis'),'lite','aria-expanded="false" aria-label="Manage '+esc(name(groups[i][j]))+'"')
+const plus=i=>btn('sub:'+i,'+ Add sub-profile','plus')
+const folderBtn=()=>btn('folder',icon('folder')+'<div><small>Output folder</small><b>'+esc(folder)+'</b></div>'+icon('chevron-down'),'folder')
+function show(){
+const lists=plan()
+const issues=groups.map((g,i)=>({i,g,l:lists[i]})).filter(x=>x.l.length<qty)
+const top='<div class="top">'+logo+hero+folderBtn()+'</div>'
+const ctrl='<div class="controls"><label class="count">Videos per profile <input type="number" min="1" step="1" value="'+qty+'" data-count></label>'+btn('run','Download Latest Videos','go',selected.size?'':'disabled')+'</div>'
+const tabs='<div class="actions"><div class="line">'+['Profiles','Errors','History'].map(x=>btn(x,x+(x==='Errors'?' ('+issues.length+')':''),x===tab?'active':'lite')).join('')+'</div>'+btn('add','+ Add profile')+'</div>'
+const select='<div class="selection">'+btn('all','Select all','lite')+btn('none','Deselect all','lite')+'<strong>'+selected.size+' of '+groups.length+' selected</strong></div>'
+const tip='<div class="rule">New on main → Sub-profiles in order → Latest unsaved older videos</div>'
+const input='<div class="linkbar"><input placeholder="Paste main profile link" aria-label="Main profile link" data-link value="'+esc(draft)+'">'+btn('add','+ Add profile')+'</div>'
+function status(i,j){
+const a=groups[i][j],v=lists[i].filter(x=>x.j===j)
+return v.length?'<div class="caption">'+esc(v[0].t)+(v.length>1?' +'+(v.length-1):'')+'</div><span class="state fresh">'+(v[0].type==='older'?'Older · Unused':'● New video')+'</span>':'<span class="state">'+(a.fresh.some(t=>!saved.has(key(a,t)))?'New · On standby':'No new video')+'</span>'
+}
+const issue=i=>lists[i].length<qty?'<div class="error">'+(lists[i].length?'Only '+lists[i].length+' of '+qty+' available.':'No unused videos. Update this profile.')+'</div>':''
+const files=i=>lists[i].map(v=>'<div class="file"><b>'+esc(v.t)+'.mp4</b><small>'+(v.j?'Sub-profile '+v.j:'Main')+' · @'+esc(v.a.user)+(v.type==='older'?' · Older video':'')+'</small></div>').join('')
+function detail(i,main=true){
+const g=groups[i]
+return (main?'<div class="account">'+check(i)+person(g[0])+status(i,0)+more(i,0)+'</div>':'')+'<div class="children">'+g.slice(1).map((a,j)=>'<div class="account '+(lists[i].some(x=>x.j===j+1)?'hit':'')+'"><span class="rank">'+(j+1)+'</span>'+person(a)+status(i,j+1)+more(i,j+1)+'</div>').join('')+'<div class="line">'+plus(i)+'</div></div>'+issue(i)
+}
+const tree=()=>groups.map((g,i)=>'<div class="group"><div class="account">'+check(i)+person(g[0])+status(i,0)+btn('toggle:'+i,(g.length-1)+' subs '+icon(expanded.has(i)?'chevron-up':'chevron-down'),'lite')+more(i,0)+'</div>'+(expanded.has(i)?detail(i,false):issue(i)+(lists[i].some(v=>v.j)?'<small>From '+lists[i].filter(v=>v.j).map(v=>'@'+esc(v.a.user)).join(', ')+'</small>':''))+'</div>').join('')
+const alerts='<div class="toast" role="status">'+esc(msg)+'</div>'
+let body=''
+if(mode)body=dialog()
+else if(tab==='Errors')body=tabs+'<h2>Profiles to update</h2>'+issues.map(({i,g})=>'<div class="group"><div class="account">'+person(g[0])+btn('update:'+i,'Update profile')+'</div>'+issue(i)+'</div>').join('')+(issues.length?'':'No errors')
+else if(tab==='History')body=tabs+'<h2>Download history</h2>'+(logs.length?logs.map(x=>'<div class="file">'+esc(x)+'</div>').join(''):'<div class="rule">No downloads yet.</div>')
+else if(!groups.length)body=tabs+input
+else if(k===0)body=ctrl+input+tabs.replace(btn('add','+ Add profile'),'')+select+tree()
+app.innerHTML=top+alerts+body+(!mode&&tab==='Profiles'&&k!==3?tip:'')
+if(globalThis.lucide)lucide.createIcons({attrs:{width:16,height:16}})
+}
+function dialog(){
+const {i,j}=edit,a=groups[i]?.[j]
+const cancel=btn('cancel','Cancel','lite')
+const box=(title,content,cls='')=>'<div class="box edit '+cls+'"><div class="bar"><h2>'+title+'</h2>'+cancel+'</div>'+content+'<div class="error" role="alert"></div></div>'
+if(mode==='folder')return box('Select Folder','<small>Preview · This PC</small><div class="folders">'+['D:/Videos','D:/Clips','C:/Users/HP/Downloads','C:/Users/HP/Desktop','D:/Reels','D:/Projects'].map((x,n)=>btn('dir:'+n,icon('folder')+x,'','data-path="'+x+'"')).join('')+'</div><label>Folder<input data-pathfield value="'+esc(folder)+'"></label>'+btn('savefolder','Select Folder','confirm'),'picker')
+if(mode==='manage')return btn('edit:'+i+':'+j,'Edit nickname')+(j?'<div class="line">'+(j>1?btn('up:'+i+':'+j,'Move up'):'')+(j<groups[i].length-1?btn('down:'+i+':'+j,'Move down'):'')+'</div>'+btn('remove:'+i+':'+j,'Delete sub-profile'):btn('replace:'+i+':0','Replace main profile')+btn('remove:'+i+':0','Delete main profile')+btn('delete:'+i+':0','Delete entire profile','error'))
+if(mode==='delete'||mode==='remove'){
+const full=mode==='delete'||(!j&&groups[i].length===1)
+return box(full?'Delete entire profile?':j?'Delete sub-profile?':'Delete main profile?',person(a)+(full?'This removes the profile and all its sub-profiles.':j?'Only this sub-profile will be removed.':'Choose a new main profile. The other sub-profiles will stay.<select aria-label="New main profile">'+groups[i].slice(1).map((x,n)=>'<option value="'+(n+1)+'">'+esc(name(x))+'</option>').join('')+'</select>')+'<small>Saved videos and download history will stay.</small>'+btn('confirm','Delete','go'))
+}
+return box(({add:'Add main profile',sub:'Add sub-profile',edit:'Edit nickname',replace:'Replace main profile'})[mode],(mode==='sub'?'<small>Under '+esc(name(groups[i][0]))+'</small>':'')+(mode==='edit'?person(a):'<label>Profile link<input data-url placeholder="https://youtube.com/@name/videos" value="'+esc(mode==='add'?draft:'')+'"></label><small>YouTube · Paste a /videos or /shorts link. Only that tab will be checked.</small>')+'<label>Nickname (optional)<input data-nick placeholder="Use social username" value="'+esc(mode==='edit'||mode==='replace'?a.nick:'')+'"></label>'+(mode==='replace'?'<small>All sub-profiles will stay.</small>':'')+btn('save','Save profile','go'))
+}
+let anchor=null
+function closeMenu(focus=false){
+app.querySelector('.pop')?.remove()
+if(anchor){anchor.setAttribute('aria-expanded','false');if(focus)anchor.focus({preventScroll:true})}
+anchor=null;mode='';edit=null
+}
+function popup(){
+app.querySelector('.pop')?.remove()
+const el=document.createElement('div')
+el.className='pop';el.setAttribute('role','group');el.setAttribute('aria-label','Profile actions')
+el.innerHTML=dialog();app.appendChild(el)
+const r=anchor.getBoundingClientRect()
+el.style.left=Math.max(6,Math.min(innerWidth-el.offsetWidth-6,r.right-el.offsetWidth))+'px'
+el.style.top=Math.max(6,r.bottom+el.offsetHeight+10>innerHeight?r.top-el.offsetHeight-5:r.bottom+5)+'px'
+el.querySelector('input,button')?.focus({preventScroll:true})
+}
+document.addEventListener('pointerdown',e=>{if(anchor&&!e.target.closest('.pop')&&!anchor.contains(e.target))closeMenu()})
+document.addEventListener('keydown',e=>{if(anchor&&e.key==='Escape')closeMenu(true)})
+for(const t of ['resize','scroll'])window.addEventListener(t,()=>{if(anchor)closeMenu()})
+function reset(){anchor=null;mode='';edit=null;msg='';tab='Profiles'}
+app.addEventListener('input',e=>{if(e.target.hasAttribute('data-link'))draft=e.target.value})
+app.addEventListener('change',e=>{
+const t=e.target
+if(t.hasAttribute('data-count'))qty=Math.max(1,Math.floor(Number(t.value)||1))
+else if(t.hasAttribute('data-check')){const n=+t.dataset.check;t.checked?selected.add(n):selected.delete(n)}
+else return
+msg='';show()
+})
+app.addEventListener('click',e=>{
+const b=e.target.closest('button');if(!b)return
+const [act,x,y]=b.dataset.a.split(':'),i=Number(x||0),j=Number(y||0)
+if(act==='manage'){if(anchor===b){closeMenu(true);return}anchor=b;b.setAttribute('aria-expanded','true');mode=act;edit={i,j};popup();return}
+if(anchor&&act==='cancel'){closeMenu(true);return}
+if(anchor&&['edit','remove','delete','replace'].includes(act)){mode=act;edit={i,j};popup();return}
+const get=q=>app.querySelector(q),fail=t=>{get('[role=alert]').textContent=t}
+msg=''
+if(act==='dir'){get('[data-pathfield]').value=b.dataset.path;return}
+if(act==='savefolder'){
+const f=get('[data-pathfield]').value.trim().replaceAll(String.fromCharCode(92),'/')
+if(!/^[A-Za-z]:[/]/.test(f))return fail('Enter a folder path, for example D:/Videos.')
+folder=f;reset()
+}else if(['manage','folder','edit','add','sub','replace','delete','remove'].includes(act)){mode=act;edit={i,j}}
+else if(act==='cancel')reset()
+else if(act==='save'){
+const nick=get('[data-nick]').value.trim(),{i,j}=edit
+if(/[<>:"/\\|?*]/.test(nick))return fail('Use a folder-friendly nickname.')
+if(mode==='edit')groups[i][j].nick=nick
+else{
+const m=get('[data-url]').value.trim().match(/^(?:https?:[/][/])?(?:www[.]|m[.])?(youtube|instagram|tiktok)[.]com[/](?:channel[/]|c[/]|user[/])?@?([\w.-]+)(?:[/](videos|shorts|reels))?[/]?(?:[?#].*)?$/i)
+if(!m)return fail('Enter a YouTube, Instagram or TikTok profile link.')
+const p=['youtube','instagram','tiktok'].indexOf(m[1].toLowerCase()),scope=(m[3]||'').toLowerCase()
+if(!p&&!['videos','shorts'].includes(scope))return fail('Choose a YouTube tab. End the link with /videos or /shorts.')
+if(p&&scope&&!(p===1&&scope==='reels'))return fail('Check the profile link.')
+const a=account(m[2],p,p===0?(scope==='videos'?'Videos':'Shorts'):p===1?(scope?'Reels':'Posts'):'Posts',nick)
+if(mode==='add'){focus=groups.length;groups.push([a]);selected.add(focus);expanded.add(focus);draft=''}
+else if(mode==='sub'){groups[i].push(a);expanded.add(i);focus=i}
+else groups[i][0]=a
+}
+reset();msg='Profile saved in preview. No live data.'
+}else if(act==='confirm'){
+const {i,j}=edit
+if(mode==='delete'||(!j&&groups[i].length===1)){
+groups.splice(i,1)
+for(const set of [expanded,selected]){const vals=[...set];set.clear();vals.forEach(v=>{if(v!==i)set.add(v>i?v-1:v)})}
+focus=Math.min(i,Math.max(0,groups.length-1))
+}else if(j)groups[i].splice(j,1)
+else groups[i][0]=groups[i].splice(+get('select').value,1)[0]
+reset()
+}else if(act==='up'||act==='down'){
+const g=groups[i],n=j+(act==='up'?-1:1);[g[j],g[n]]=[g[n],g[j]];reset()
+}else if(act==='run'){
+const lists=plan();let n=0
+lists.forEach((l,i)=>{if(selected.has(i))for(const v of l){saved.add(v.id);logs.unshift(path(groups[i],v.t)+' · @'+v.a.user);n++}})
+msg='Preview only · '+n+' marked as saved. See History for file paths.'
+}else if(act==='none')selected.clear()
+else if(act==='all')groups.forEach((_,i)=>selected.add(i))
+else if(act==='pick')focus=i
+else if(act==='update'){reset();focus=i;expanded.add(i);show();app.querySelector('[data-a="manage:'+i+':0"]').click();return}
+else if(act==='toggle')expanded.has(i)?expanded.delete(i):expanded.add(i)
+else tab=act
+show()
+})
+show()
+})
+})()
+</script></body></html>

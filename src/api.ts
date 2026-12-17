@@ -1,0 +1,44 @@
+import type { AppState, DownloadProgress } from './types';
+
+export interface AddSourceInput {
+  canonicalUrl: string;
+  platform: string;
+  tab: string;
+  handle: string;
+  nickname: string;
+}
+
+export interface ReelUthaBridge {
+  getState: () => Promise<AppState>;
+  chooseFolder: () => Promise<string | null>;
+  setQty: (qty: number) => Promise<AppState>;
+  addMainProfile: (input: AddSourceInput) => Promise<AppState>;
+  addSubProfile: (groupId: number, input: AddSourceInput) => Promise<AppState>;
+  editNickname: (sourceId: number, nickname: string) => Promise<AppState>;
+  moveSubProfile: (groupId: number, sourceId: number, direction: 'up' | 'down') => Promise<AppState>;
+  replaceMainProfile: (groupId: number, input: AddSourceInput) => Promise<AppState>;
+  deleteSubProfile: (groupId: number, sourceId: number) => Promise<AppState>;
+  deleteMainProfile: (
+    groupId: number,
+    options: { promoteSourceId?: number; replacement?: AddSourceInput; deleteGroup?: boolean }
+  ) => Promise<AppState>;
+  deleteGroup: (groupId: number) => Promise<AppState>;
+  startDownload: (groupIds: number[], qty: number, outputFolder: string) => Promise<AppState>;
+  retryGroup: (groupId: number, qty: number, outputFolder: string) => Promise<AppState>;
+  stopDownload: () => Promise<void>;
+  openFolder: (filePath: string) => Promise<void>;
+  onProgress: (cb: (progress: DownloadProgress) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    reelutha?: ReelUthaBridge;
+  }
+}
+
+export function getBridge(): ReelUthaBridge {
+  if (window.reelutha) {
+    return window.reelutha;
+  }
+  throw new Error('Desktop bridge is not available.');
+}

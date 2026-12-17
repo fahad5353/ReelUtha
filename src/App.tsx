@@ -1,0 +1,748 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { getBridge } from './api';
+import { AnchoredMenu } from './components/AnchoredMenu';
+import { HeroCenter, PlatformBadge, ReelUthaLogo, UiIcon } from './components/Icons';
+import type { AppState, DownloadProgress, ProfileGroup, SourceAccount } from './types';
+import { displayName, parseProfileUrl, validateNickname } from './utils/profileUrl';
+
+type ActiveTab = 'Profiles' | 'Errors' | 'History';
+
+export function App() {
+  const bridge = getBridge();
+  const [state, setState] = useState<AppState | null>(null);
+  const [tab, setTab] = useState<ActiveTab>('Profiles');
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [linkDraft, setLinkDraft] = useState('');
+  const [nickDraft, setNickDraft] = useState('');
+  const [showAddNick, setShowAddNick] = useState(false);
+  const [needsMainTab, setNeedsMainTab] = useState<{ baseUrl: string; handle: string } | null>(null);
+  const [subFormGroupId, setSubFormGroupId] = useState<number | null>(null);
+  const [subLinkDraft, setSubLinkDraft] = useState('');
+  const [subNickDraft, setSubNickDraft] = useState('');
+  const [needsSubTab, setNeedsSubTab] = useState<{ baseUrl: string; handle: string } | null>(null);
+  const [toast, setToast] = useState('');
+  const [runLock, setRunLock] = useState(false);
+  const [menuTarget, setMenuTarget] = useState<{
+    anchorEl: HTMLButtonElement;
+    group: ProfileGroup;
+    source: SourceAccount;
+    sourceIndex: number;
+  } | null>(null);
+
+  const syncState = useCallback((next: AppState, selectNewGroupId?: number) => {
+    setState(next);
+    const validIds = new Set(next.groups.map((g) => g.id));
+    setSelected((prev) => {
+      const cleaned = new Set([...prev].filter((id) => validIds.has(id)));
+      if (selectNewGroupId !== undefined) cleaned.add(selectNewGroupId);
+      return cleaned;
+    });
+    setExpanded((prev) => {
+      const cleaned = new Set([...prev].filter((id) => validIds.has(id)));
+      if (selectNewGroupId !== undefined) cleaned.add(selectNewGroupId);
+      return cleaned;
+    });
+  }, []);
+
+  useEffect(() => {
+    void bridge.getState().then((initial) => {
+      syncState(initial);
+    });
+    const unsub = bridge.onProgress((progress: DownloadProgress) => {
+      setState((prev) => (prev ? { ...prev, progress } : prev));
+      if (!progress.running) {
+        setRunLock(false);
+        void bridge.getState().then((fresh) => syncState(fresh));
+      }
+    });
+    return unsub;
+  }, [bridge, syncState]);
+
+  const handleChooseFolder = async () => {
+    const picked = await bridge.chooseFolder();
+    if (picked) {
+      const fresh = await bridge.getState();
+      syncState(fresh);
+      setToast(`Output folder set to ${picked}`);
+    }
+  };
+
+  const handleQtyChange = async (raw: string) => {
+    const parsed = Math.max(1, Math.floor(Number(raw) || 1));
+    const fresh = await bridge.setQty(parsed);
+    syncState(fresh);
+  };
+
+  const handleAddMain = async (chosenTab?: 'videos' | 'shorts') => {
+    const raw = chosenTab && needsMainTab ? `${needsMainTab.baseUrl}/${chosenTab}` : linkDraft;
+    const parsed = parseProfileUrl(raw);
+    if (!parsed.ok) {
+      if (parsed.needsTabChoice) {
+        setNeedsMainTab({ baseUrl: parsed.baseUrl, handle: parsed.handle });
+        setToast('');
+        return;
+      }
+      setToast(parsed.error);
+      return;
+    }
+    const nickErr = validateNickname(nickDraft);
+    if (nickErr) {
+      setToast(nickErr);
+      return;
+    }
+    try {
+      const beforeIds = new Set(state?.groups.map((g) => g.id) ?? []);
+      const fresh = await bridge.addMainProfile({
+        canonicalUrl: parsed.canonicalUrl,
+        platform: parsed.platform,
+        tab: parsed.tab,
+        handle: parsed.handle,
+        nickname: nickDraft.trim(),
+      });
+      const added = fresh.groups.find((g) => !beforeIds.has(g.id));
+      syncState(fresh, added?.id);
+      setLinkDraft('');
+      setNickDraft('');
+      setShowAddNick(false);
+      setNeedsMainTab(null);
+      setToast(`Added ${nickDraft.trim() || '@' + parsed.handle}`);
+    } catch (ex) {
+      setToast(ex instanceof Error ? ex.message : 'Could not add profile.');
+    }
+  };
+
+  const handleAddSub = async (groupId: number, chosenTab?: 'videos' | 'shorts') => {
+    const raw = chosenTab && needsSubTab ? `${needsSubTab.baseUrl}/${chosenTab}` : subLinkDraft;
+    const parsed = parseProfileUrl(raw);
+    if (!parsed.ok) {
+      if (parsed.needsTabChoice) {
+        setNeedsSubTab({ baseUrl: parsed.baseUrl, handle: parsed.handle });
+        setToast('');
+        return;
+      }
+      setToast(parsed.error);
+      return;
+    }
+    const nickErr = validateNickname(subNickDraft);
+    if (nickErr) {
+      setToast(nickErr);
+      return;
+    }
+    try {
+      const fresh = await bridge.addSubProfile(groupId, {
+        canonicalUrl: parsed.canonicalUrl,
+        platform: parsed.platform,
+        tab: parsed.tab,
+        handle: parsed.handle,
+        nickname: subNickDraft.trim(),
+      });
+      syncState(fresh);
+      setSubFormGroupId(null);
+      setSubLinkDraft('');
+      setSubNickDraft('');
+      setNeedsSubTab(null);
+      setToast(`Added sub-profile @${parsed.handle}`);
+    } catch (ex) {
+      setToast(ex instanceof Error ? ex.message : 'Could not add sub-profile.');
+    }
+  };
+
+  const handleRunDownload = async () => {
+    if (!state || runLock || state.progress.running) return;
+    if (!state.settings.outputFolder) {
+      setToast('Choose an output folder first.');
+      return;
+    }
+    if (selected.size === 0) {
+      setToast('Select at least one profile.');
+      return;
+    }
+    setRunLock(true);
+    setToast('');
+    try {
+      const orderedSelectedIds = state.groups.filter((g) => selected.has(g.id)).map((g) => g.id);
+      const fresh = await bridge.startDownload(orderedSelectedIds, state.settings.qty, state.settings.outputFolder);
+      syncState(fresh);
+      if (fresh.progress.message) setToast(fresh.progress.message);
+    } catch (ex) {
+      setToast(ex instanceof Error ? ex.message : 'Download failed.');
+    } finally {
+      setRunLock(false);
+    }
+  };
+
+  const handleStop = async () => {
+    await bridge.stopDownload();
+    setToast('Stopping after current item...');
+  };
+
+  const closeMenu = useCallback((restoreFocus = false) => {
+    setMenuTarget((prev) => {
+      if (restoreFocus && prev?.anchorEl) {
+        prev.anchorEl.focus({ preventScroll: true });
+      }
+      return null;
+    });
+  }, []);
+
+  if (!state) {
+    return (
+      <div className="app-shell">
+        <div className="top">
+          <ReelUthaLogo />
+          <HeroCenter />
+          <div />
+        </div>
+        <div className="toast">Loading ReelUtha...</div>
+      </div>
+    );
+  }
+
+  const { settings, groups, errors, history, progress } = state;
+  const isRunning = runLock || progress.running;
+
+  return (
+    <div className="app-shell">
+      <header className="top">
+        <ReelUthaLogo />
+        <HeroCenter />
+        <button
+          type="button"
+          className="btn folder-btn"
+          onClick={() => void handleChooseFolder()}
+          title={settings.outputFolder || 'Choose output folder'}
+        >
+          <UiIcon name="folder" />
+          <div className="folder-text">
+            <small>Output folder</small>
+            <b>{settings.outputFolder || 'Choose folder'}</b>
+          </div>
+          <UiIcon name="chevron-down" />
+        </button>
+      </header>
+
+      <div className="toast" role="status">
+        {toast}
+      </div>
+
+      {isRunning && (
+        <div className="progress-banner" role="status">
+          <div>
+            <strong>Downloading</strong>{' '}
+            {progress.currentGroup ? `· ${progress.currentGroup}` : ''}
+            {progress.currentItem ? ` — ${progress.currentItem}` : ''}
+            {progress.total > 0 ? ` (${progress.completed}/${progress.total})` : ''}
+          </div>
+          <button type="button" className="btn stop" onClick={() => void handleStop()}>
+            <UiIcon name="stop" size={14} /> Stop
+          </button>
+        </div>
+      )}
+
+      {tab === 'Profiles' && (
+        <>
+          <div className="controls">
+            <label className="count-wrap">
+              Videos per profile
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={settings.qty}
+                onChange={(e) => void handleQtyChange(e.target.value)}
+                disabled={isRunning}
+              />
+            </label>
+            <span className="helper-inline">Includes sub-profiles.</span>
+            <button
+              type="button"
+              className="btn go"
+              disabled={isRunning || selected.size === 0 || !settings.outputFolder}
+              onClick={() => void handleRunDownload()}
+            >
+              Download Latest Videos
+            </button>
+          </div>
+
+          <form
+            className="linkbar"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleAddMain();
+            }}
+          >
+            <input
+              placeholder="Paste main profile link"
+              aria-label="Main profile link"
+              value={linkDraft}
+              onChange={(e) => {
+                setLinkDraft(e.target.value);
+                setNeedsMainTab(null);
+              }}
+            />
+            {showAddNick && (
+              <input
+                style={{ maxWidth: 180 }}
+                placeholder="Nickname (optional)"
+                aria-label="Nickname"
+                value={nickDraft}
+                onChange={(e) => setNickDraft(e.target.value)}
+              />
+            )}
+            <button
+              type="button"
+              className="btn lite"
+              onClick={() => setShowAddNick((v) => !v)}
+            >
+              {showAddNick ? 'Hide nickname' : 'Nickname'}
+            </button>
+            <button type="submit" className="btn add-pill">
+              + Add profile
+            </button>
+          </form>
+
+          {needsMainTab && (
+            <div className="modal-inline">
+              <div className="tab-choice">
+                <span>
+                  Choose a tab for <b>@{needsMainTab.handle}</b>:
+                </span>
+                <button type="button" className="btn" onClick={() => void handleAddMain('videos')}>
+                  Videos
+                </button>
+                <button type="button" className="btn" onClick={() => void handleAddMain('shorts')}>
+                  Shorts
+                </button>
+                <button
+                  type="button"
+                  className="btn lite"
+                  onClick={() => setNeedsMainTab(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      <div className="actions">
+        <div className="line" role="tablist" aria-label="Views">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'Profiles'}
+            className={`btn ${tab === 'Profiles' ? 'active' : 'lite'}`}
+            onClick={() => setTab('Profiles')}
+          >
+            Profiles
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'Errors'}
+            className={`btn ${tab === 'Errors' ? 'active' : 'lite'}`}
+            onClick={() => setTab('Errors')}
+          >
+            Errors ({errors.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'History'}
+            className={`btn ${tab === 'History' ? 'active' : 'lite'}`}
+            onClick={() => setTab('History')}
+          >
+            History
+          </button>
+        </div>
+      </div>
+
+      {tab === 'Profiles' && (
+        <>
+          {groups.length === 0 ? (
+            <div className="empty-state">
+              <h3>No profiles saved yet</h3>
+              <p>Paste a YouTube, Instagram, or TikTok profile link above to add your first profile.</p>
+            </div>
+          ) : (
+            <>
+              <div className="selection">
+                <button
+                  type="button"
+                  className="btn lite"
+                  onClick={() => setSelected(new Set(groups.map((g) => g.id)))}
+                >
+                  Select all
+                </button>
+                <button
+                  type="button"
+                  className="btn lite"
+                  onClick={() => setSelected(new Set())}
+                >
+                  Deselect all
+                </button>
+                <strong>
+                  {selected.size} of {groups.length} selected
+                </strong>
+              </div>
+
+              <div>
+                {groups.map((g) => {
+                  const main = g.sources[0];
+                  const subs = g.sources.slice(1);
+                  const isExp = expanded.has(g.id);
+                  const isChecked = selected.has(g.id);
+
+                  return (
+                    <div className="group" key={g.id}>
+                      <div className="account">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${displayName(main)}`}
+                          checked={isChecked}
+                          onChange={(e) => {
+                            setSelected((prev) => {
+                              const next = new Set(prev);
+                              if (e.target.checked) next.add(g.id);
+                              else next.delete(g.id);
+                              return next;
+                            });
+                          }}
+                        />
+                        <div className="person">
+                          <PlatformBadge platform={main.platform} />
+                          <div>
+                            <b>{displayName(main)}</b>
+                            <small>
+                              {main.nickname ? `@${main.handle} · ` : ''}
+                              {main.platform === 'youtube'
+                                ? 'YouTube'
+                                : main.platform === 'instagram'
+                                  ? 'Instagram'
+                                  : 'TikTok'}{' '}
+                              · {main.tab}
+                            </small>
+                          </div>
+                        </div>
+
+                        {main.lastTitle && <div className="caption">{main.lastTitle}</div>}
+                        <span
+                          className={`state ${
+                            main.lastStatus?.includes('New') || main.lastStatus?.includes('Older')
+                              ? 'fresh'
+                              : ''
+                          }`}
+                        >
+                          {main.lastStatus || 'Ready'}
+                        </span>
+
+                        <button
+                          type="button"
+                          className="btn lite"
+                          onClick={() => {
+                            setExpanded((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(g.id)) next.delete(g.id);
+                              else next.add(g.id);
+                              return next;
+                            });
+                          }}
+                        >
+                          {subs.length} subs <UiIcon name={isExp ? 'chevron-up' : 'chevron-down'} />
+                        </button>
+
+                        <button
+                          type="button"
+                          className="btn lite"
+                          aria-label={`Manage ${displayName(main)}`}
+                          aria-expanded={menuTarget?.source.id === main.id}
+                          onClick={(e) => {
+                            const btn = e.currentTarget;
+                            if (menuTarget?.source.id === main.id) {
+                              closeMenu(true);
+                            } else {
+                              setMenuTarget({ anchorEl: btn, group: g, source: main, sourceIndex: 0 });
+                            }
+                          }}
+                        >
+                          <UiIcon name="ellipsis" />
+                        </button>
+                      </div>
+
+                      {!isExp && g.contributingSubs && g.contributingSubs.length > 0 && (
+                        <div className="from-sub">
+                          From {g.contributingSubs.map((h) => `@${h}`).join(', ')}
+                        </div>
+                      )}
+
+                      {!isExp && g.error && <div className="error-text">{g.error.reason}</div>}
+
+                      {isExp && (
+                        <div className="children">
+                          {subs.map((sub, idx) => {
+                            const isHit = sub.lastStatus?.includes('New') || sub.lastStatus?.includes('Older');
+                            return (
+                              <div className={`account ${isHit ? 'hit' : ''}`} key={sub.id}>
+                                <span className="rank">{idx + 1}</span>
+                                <div className="person">
+                                  <PlatformBadge platform={sub.platform} />
+                                  <div>
+                                    <b>{displayName(sub)}</b>
+                                    <small>
+                                      {sub.nickname ? `@${sub.handle} · ` : ''}
+                                      {sub.platform === 'youtube'
+                                        ? 'YouTube'
+                                        : sub.platform === 'instagram'
+                                          ? 'Instagram'
+                                          : 'TikTok'}{' '}
+                                      · {sub.tab}
+                                    </small>
+                                  </div>
+                                </div>
+                                {sub.lastTitle && <div className="caption">{sub.lastTitle}</div>}
+                                <span className={`state ${isHit ? 'fresh' : ''}`}>
+                                  {sub.lastStatus || 'Ready'}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="btn lite"
+                                  aria-label={`Manage ${displayName(sub)}`}
+                                  aria-expanded={menuTarget?.source.id === sub.id}
+                                  onClick={(e) => {
+                                    const btn = e.currentTarget;
+                                    if (menuTarget?.source.id === sub.id) {
+                                      closeMenu(true);
+                                    } else {
+                                      setMenuTarget({
+                                        anchorEl: btn,
+                                        group: g,
+                                        source: sub,
+                                        sourceIndex: idx + 1,
+                                      });
+                                    }
+                                  }}
+                                >
+                                  <UiIcon name="ellipsis" />
+                                </button>
+                              </div>
+                            );
+                          })}
+
+                          {subFormGroupId === g.id ? (
+                            <form
+                              className="modal-inline"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void handleAddSub(g.id);
+                              }}
+                            >
+                              <h3>Add sub-profile under {displayName(main)}</h3>
+                              <label>
+                                Profile link
+                                <input
+                                  placeholder="https://instagram.com/username/reels"
+                                  value={subLinkDraft}
+                                  onChange={(e) => {
+                                    setSubLinkDraft(e.target.value);
+                                    setNeedsSubTab(null);
+                                  }}
+                                />
+                              </label>
+                              {needsSubTab && (
+                                <div className="tab-choice">
+                                  <small>Choose a tab for @{needsSubTab.handle}:</small>
+                                  <button
+                                    type="button"
+                                    className="btn"
+                                    onClick={() => void handleAddSub(g.id, 'videos')}
+                                  >
+                                    Videos
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn"
+                                    onClick={() => void handleAddSub(g.id, 'shorts')}
+                                  >
+                                    Shorts
+                                  </button>
+                                </div>
+                              )}
+                              <label>
+                                Nickname (optional)
+                                <input
+                                  placeholder="Use social username"
+                                  value={subNickDraft}
+                                  onChange={(e) => setSubNickDraft(e.target.value)}
+                                />
+                              </label>
+                              <div className="line">
+                                <button type="submit" className="btn go">
+                                  Save sub-profile
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn lite"
+                                  onClick={() => {
+                                    setSubFormGroupId(null);
+                                    setNeedsSubTab(null);
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn plus"
+                              onClick={() => {
+                                setSubFormGroupId(g.id);
+                                setSubLinkDraft('');
+                                setSubNickDraft('');
+                                setNeedsSubTab(null);
+                              }}
+                            >
+                              + Add sub-profile
+                            </button>
+                          )}
+
+                          {g.error && <div className="error-text">{g.error.reason}</div>}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="rule">
+                New on main → Sub-profiles in order → Latest unsaved older videos
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {tab === 'Errors' && (
+        <div className="panel-card">
+          <h2 style={{ marginTop: 0 }}>Profiles to update</h2>
+          {errors.length === 0 ? (
+            <div className="rule">No errors.</div>
+          ) : (
+            errors.map((err) => (
+              <div className="group" key={`${err.groupId}-${err.sourceHandle}`}>
+                <div className="account">
+                  <div className="person">
+                    <div>
+                      <b>{err.groupName}</b>
+                      <small>
+                        @{err.sourceHandle} · {err.sourceTab}
+                      </small>
+                    </div>
+                  </div>
+                  <div className="line">
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={isRunning || !settings.outputFolder}
+                      onClick={async () => {
+                        setRunLock(true);
+                        try {
+                          const fresh = await bridge.retryGroup(
+                            err.groupId,
+                            settings.qty,
+                            settings.outputFolder
+                          );
+                          syncState(fresh);
+                        } finally {
+                          setRunLock(false);
+                        }
+                      }}
+                    >
+                      Retry
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        setTab('Profiles');
+                        setExpanded((prev) => new Set(prev).add(err.groupId));
+                      }}
+                    >
+                      Update profile
+                    </button>
+                  </div>
+                </div>
+                <div className="error-text">{err.reason}</div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'History' && (
+        <div className="panel-card">
+          <h2 style={{ marginTop: 0 }}>Download history</h2>
+          {history.length === 0 ? (
+            <div className="rule">No downloads yet.</div>
+          ) : (
+            history.map((item) => (
+              <div className="file-row" key={item.id}>
+                <div>
+                  <b>{item.title}</b>
+                  <small>
+                    {item.groupName} · @{item.sourceHandle} · {item.sourceTab} · ID: {item.mediaId} ·{' '}
+                    {item.savedAt}
+                  </small>
+                  <small>{item.filePath}</small>
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void bridge.openFolder(item.filePath)}
+                >
+                  Open folder
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {menuTarget && (
+        <AnchoredMenu
+          anchorEl={menuTarget.anchorEl}
+          group={menuTarget.group}
+          source={menuTarget.source}
+          sourceIndex={menuTarget.sourceIndex}
+          onClose={closeMenu}
+          onEditNickname={async (sourceId, nickname) => {
+            const fresh = await bridge.editNickname(sourceId, nickname);
+            syncState(fresh);
+          }}
+          onMoveSub={async (groupId, sourceId, direction) => {
+            const fresh = await bridge.moveSubProfile(groupId, sourceId, direction);
+            syncState(fresh);
+          }}
+          onReplaceMain={async (groupId, payload) => {
+            const fresh = await bridge.replaceMainProfile(groupId, payload);
+            syncState(fresh);
+          }}
+          onDeleteSub={async (groupId, sourceId) => {
+            const fresh = await bridge.deleteSubProfile(groupId, sourceId);
+            syncState(fresh);
+          }}
+          onDeleteMain={async (groupId, options) => {
+            const fresh = await bridge.deleteMainProfile(groupId, options);
+            syncState(fresh);
+          }}
+          onDeleteGroup={async (groupId) => {
+            const fresh = await bridge.deleteGroup(groupId);
+            syncState(fresh);
+          }}
+        />
+      )}
+    </div>
+  );
+}
