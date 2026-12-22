@@ -36,6 +36,7 @@ export interface ErrorItem {
   sourceTab: SourceTab;
   reason: string;
   kind: 'unreachable' | 'partial' | 'empty' | 'tab_mismatch' | 'storage';
+  occurredAt?: string;
 }
 
 export interface HistoryItem {

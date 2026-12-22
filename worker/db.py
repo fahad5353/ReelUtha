@@ -92,7 +92,8 @@ class Database:
                 source_handle TEXT NOT NULL,
                 source_tab TEXT NOT NULL,
                 reason TEXT NOT NULL,
-                kind TEXT NOT NULL
+                kind TEXT NOT NULL,
+                occurred_at TEXT NOT NULL DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS jobs (
@@ -138,6 +139,7 @@ class Database:
             "ALTER TABLE custom_groups ADD COLUMN fallback_to_first INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE sources ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
             "ALTER TABLE sources ADD COLUMN qty INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE errors ADD COLUMN occurred_at TEXT NOT NULL DEFAULT ''",
         ):
             try:
                 self.conn.execute(stmt)
@@ -494,23 +496,29 @@ class Database:
         self.conn.commit()
 
     def set_group_error(self, group_id: int, group_name: str, source_handle: str, source_tab: str, reason: str, kind: str) -> None:
+        now_local = datetime.now().strftime("%Y-%m-%d %I:%M %p")
         self.conn.execute(
             """
-            INSERT INTO errors(group_id, group_name, source_handle, source_tab, reason, kind)
-            VALUES(?, ?, ?, ?, ?, ?)
+            INSERT INTO errors(group_id, group_name, source_handle, source_tab, reason, kind, occurred_at)
+            VALUES(?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(group_id) DO UPDATE SET
                 group_name = excluded.group_name,
                 source_handle = excluded.source_handle,
                 source_tab = excluded.source_tab,
                 reason = excluded.reason,
-                kind = excluded.kind
+                kind = excluded.kind,
+                occurred_at = excluded.occurred_at
             """,
-            (group_id, group_name, source_handle, source_tab, reason, kind),
+            (group_id, group_name, source_handle, source_tab, reason, kind, now_local),
         )
         self.conn.commit()
 
     def clear_group_error(self, group_id: int) -> None:
         self.conn.execute("DELETE FROM errors WHERE group_id = ?", (group_id,))
+        self.conn.commit()
+
+    def clear_all_errors(self) -> None:
+        self.conn.execute("DELETE FROM errors")
         self.conn.commit()
 
     def get_full_state(self, progress: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -549,6 +557,7 @@ class Database:
                 "sourceTab": r["source_tab"],
                 "reason": r["reason"],
                 "kind": r["kind"],
+                "occurredAt": r["occurred_at"] or "",
             }
             for r in error_rows
         }

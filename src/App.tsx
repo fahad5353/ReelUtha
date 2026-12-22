@@ -355,7 +355,10 @@ export function App() {
         </div>
       </header>
 
-      <div className="toast" role="status">
+      <div
+        className={`toast ${toast.startsWith('All videos downloaded') ? 'success' : ''}`}
+        role="status"
+      >
         {toast}
       </div>
 
@@ -1302,7 +1305,12 @@ export function App() {
 
       {tab === 'Errors' && (
         <div className="panel-card">
-          <h2 style={{ marginTop: 0 }}>Profiles to update</h2>
+          <div className="actions" style={{ marginTop: 0 }}>
+            <h2 style={{ margin: 0 }}>Profiles to update</h2>
+            {errors.length > 0 && errors[0].occurredAt && (
+              <small>Errors from run at: {errors[0].occurredAt}</small>
+            )}
+          </div>
           {errors.length === 0 ? (
             <div className="rule">No errors.</div>
           ) : (
@@ -1314,6 +1322,7 @@ export function App() {
                       <b>{err.groupName}</b>
                       <small>
                         @{err.sourceHandle} · {err.sourceTab}
+                        {err.occurredAt ? ` · ${err.occurredAt}` : ''}
                       </small>
                     </div>
                   </div>

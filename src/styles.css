@@ -345,6 +345,15 @@ input[type='checkbox'] {
   margin: 6px 0;
 }
 
+.toast.success {
+  color: #86efac;
+  background: #173121;
+  border: 1px solid #2c6b43;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-weight: 600;
+}
+
 .progress-banner {
   background: var(--tile);
   border: 1px solid #7a573e;

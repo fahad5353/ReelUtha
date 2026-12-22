@@ -30,7 +30,7 @@ class DownloadRunner:
     def request_stop(self) -> None:
         self.stop_event.set()
 
-    def run_groups(self, group_ids: list[int], qty: int, output_folder: str) -> dict[str, Any]:
+    def run_groups(self, group_ids: list[int], qty: int, output_folder: str, clear_previous: bool = True) -> dict[str, Any]:
         if self.active:
             raise RuntimeError("A download run is already in progress.")
         if not output_folder or not os.path.isdir(output_folder):
@@ -38,6 +38,8 @@ class DownloadRunner:
 
         self.active = True
         self.stop_event.clear()
+        if clear_previous:
+            self.db.clear_all_errors()
         total_saved = 0
         total_target = len(group_ids) * qty
         quality = self.db.get_setting("download_quality", "best")
@@ -88,12 +90,14 @@ class DownloadRunner:
             )
             self.db.conn.commit()
 
+            err_count = len(self.db.conn.execute("SELECT 1 FROM errors").fetchall())
             partial_suffix = f" Partial: {', '.join(partial_notes)}." if partial_notes else ""
-            msg = (
-                f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}.{partial_suffix}"
-                if self.stop_event.is_set()
-                else f"Done. Saved {total_saved} video{'s' if total_saved != 1 else ''}.{partial_suffix}"
-            )
+            if self.stop_event.is_set():
+                msg = f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}.{partial_suffix}"
+            elif err_count == 0 and total_saved > 0:
+                msg = f"All videos downloaded ({total_saved})"
+            else:
+                msg = f"Done. Saved {total_saved} video{'s' if total_saved != 1 else ''}.{partial_suffix}"
             final_progress = {
                 "running": False,
                 "completed": total_saved,
@@ -113,6 +117,7 @@ class DownloadRunner:
 
         self.active = True
         self.stop_event.clear()
+        self.db.clear_all_errors()
         total_saved = 0
         quality = self.db.get_setting("download_quality", "best")
         state_snapshot = self.db.get_full_state()
@@ -168,11 +173,13 @@ class DownloadRunner:
                 self.db.conn.execute("UPDATE custom_groups SET last_summary = ? WHERE id = ?", (summary, cid))
                 self.db.conn.commit()
 
-            msg = (
-                f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
-                if self.stop_event.is_set()
-                else f"Done. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
-            )
+            err_count = len(self.db.conn.execute("SELECT 1 FROM errors").fetchall())
+            if self.stop_event.is_set():
+                msg = f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
+            elif err_count == 0 and total_saved > 0:
+                msg = f"All videos downloaded ({total_saved})"
+            else:
+                msg = f"Done. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
             final_progress = {
                 "running": False,
                 "completed": total_saved,

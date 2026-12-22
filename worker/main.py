@@ -250,6 +250,7 @@ def main() -> None:
                         [int(params["groupId"])],
                         max(1, int(params["qty"])),
                         params["outputFolder"],
+                        clear_previous=False,
                     )
                     result = db.get_full_state(prog)
                 else:
