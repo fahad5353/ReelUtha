@@ -42,7 +42,7 @@ class TestPartialReport(unittest.TestCase):
                     )
                 ]
 
-            def fake_download(item, staging_dir, on_progress=None):
+            def fake_download(item, staging_dir, on_progress=None, **kwargs):
                 p = os.path.join(staging_dir, "only1.mp4")
                 with open(p, "wb") as f:
                     f.write(b"video-content-bytes")

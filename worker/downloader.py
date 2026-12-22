@@ -40,6 +40,7 @@ class DownloadRunner:
         self.stop_event.clear()
         total_saved = 0
         total_target = len(group_ids) * qty
+        quality = self.db.get_setting("download_quality", "best")
         partial_notes: list[str] = []
 
         cur = self.db.conn.cursor()
@@ -74,7 +75,7 @@ class DownloadRunner:
                 })
 
                 saved_for_group = self._process_single_group(
-                    group, group_display, qty, output_folder, total_saved, total_target
+                    group, group_display, qty, output_folder, total_saved, total_target, quality=quality
                 )
                 total_saved += saved_for_group
                 if 0 < saved_for_group < qty:
@@ -113,6 +114,7 @@ class DownloadRunner:
         self.active = True
         self.stop_event.clear()
         total_saved = 0
+        quality = self.db.get_setting("download_quality", "best")
         state_snapshot = self.db.get_full_state()
         cg_map = {cg["id"]: cg for cg in state_snapshot.get("customGroups", [])}
         total_target = sum(
@@ -138,6 +140,7 @@ class DownloadRunner:
                         **pg,
                         "fallbackToFirst": bool(cg.get("fallbackToFirst", False)) or bool(pg.get("fallbackToFirst", False)),
                     }
+                    overall_pct = min(99, int((total_saved * 100) / total_target)) if total_target > 0 else 0
                     self.emit_progress({
                         "running": True,
                         "groupId": cid,
@@ -145,10 +148,10 @@ class DownloadRunner:
                         "currentItem": pg["sources"][0]["nickname"] or f"@{pg['sources'][0]['handle']}",
                         "completed": total_saved,
                         "total": total_target,
-                        "percent": 0,
+                        "percent": overall_pct,
                     })
                     saved = self._process_single_group(
-                        pg_run, cg["name"], pg_qty, output_folder, total_saved, total_target
+                        pg_run, cg["name"], pg_qty, output_folder, total_saved, total_target, quality=quality
                     )
                     group_saved += saved
                     total_saved += saved
@@ -180,6 +183,7 @@ class DownloadRunner:
         output_folder: str,
         total_saved_so_far: int,
         total_target: int,
+        quality: str = "best",
     ) -> int:
         gid = group["id"]
         group_mode = group.get("mode", "latest_n")
@@ -340,29 +344,36 @@ class DownloadRunner:
                 if not self.db.reserve_media(item.platform, item.media_id):
                     continue
                 try:
+                    done_so_far = total_saved_so_far + saved_count
+                    base_pct = min(99, int((done_so_far * 100) / total_target)) if total_target > 0 else 0
                     self.emit_progress({
                         "running": True,
                         "groupId": gid,
                         "currentGroup": group_display,
                         "currentItem": item.title[:60],
-                        "completed": total_saved_so_far + saved_count,
+                        "completed": done_so_far,
                         "total": total_target,
-                        "percent": 0,
+                        "percent": base_pct,
                     })
 
                     def on_dl_progress(pct: int, spd: str) -> None:
+                        overall = (
+                            min(99, int(((done_so_far + (pct / 100.0)) / total_target) * 100))
+                            if total_target > 1
+                            else pct
+                        )
                         self.emit_progress({
                             "running": True,
                             "groupId": gid,
                             "currentGroup": group_display,
                             "currentItem": item.title[:60],
-                            "completed": total_saved_so_far + saved_count,
+                            "completed": done_so_far,
                             "total": total_target,
-                            "percent": pct,
+                            "percent": overall,
                             "speed": spd,
                         })
 
-                    staging_file, ext = self._download_with_retries(item, staging_dir, retries=2, on_progress=on_dl_progress)
+                    staging_file, ext = self._download_with_retries(item, staging_dir, retries=2, on_progress=on_dl_progress, quality=quality)
                     ok, probe_err = verify_media_ffprobe(staging_file)
                     if not ok:
                         raise RuntimeError(probe_err)
@@ -473,13 +484,13 @@ class DownloadRunner:
 
         return saved_count
 
-    def _download_with_retries(self, item: MediaItem, staging_dir: str, retries: int = 2, on_progress=None) -> tuple[str, str]:
+    def _download_with_retries(self, item: MediaItem, staging_dir: str, retries: int = 2, on_progress=None, quality: str = "best") -> tuple[str, str]:
         last_exc: Exception | None = None
         for _attempt in range(retries + 1):
             if self.stop_event.is_set():
                 raise RuntimeError("Download stopped.")
             try:
-                return download_media_to_staging(item, staging_dir, on_progress=on_progress)
+                return download_media_to_staging(item, staging_dir, on_progress=on_progress, quality=quality)
             except Exception as ex:
                 last_exc = ex
         assert last_exc is not None

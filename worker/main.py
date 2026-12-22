@@ -130,6 +130,9 @@ def main() -> None:
                     qty = max(1, int(params["qty"]))
                     db.set_setting("qty", str(qty))
                     result = db.get_full_state(latest_progress)
+                elif method == "set_download_quality":
+                    db.set_setting("download_quality", str(params["quality"]))
+                    result = db.get_full_state(latest_progress)
                 elif method == "add_main_profile":
                     db.add_main_profile(
                         params["canonicalUrl"],

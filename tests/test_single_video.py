@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "worker")))
 
-from adapters import _detect_single_platform, format_bytes, inspect_single_video
+from adapters import QUALITY_FORMATS, _detect_single_platform, _make_progress_hook, format_bytes, inspect_single_video
 from db import Database
 from storage import build_single_final_path
 
@@ -41,6 +41,18 @@ class TestSingleVideo(unittest.TestCase):
             st2 = db.get_full_state()
             self.assertEqual(st2["history"][0]["groupName"], "Single Video")
             db.conn.close()
+
+    def test_quality_presets_and_fragment_progress_hook(self):
+        self.assertIn("best", QUALITY_FORMATS)
+        self.assertIn("fast_mp4", QUALITY_FORMATS)
+        self.assertIn("720p", QUALITY_FORMATS)
+
+        emitted = []
+        hook = _make_progress_hook(lambda pct, spd: emitted.append((pct, spd)))
+        hook({"status": "downloading", "fragment_index": 2, "fragment_count": 4, "speed": 2048})
+        hook({"status": "finished"})
+        self.assertEqual(emitted[0][0], 50)
+        self.assertEqual(emitted[-1][0], 100)
 
     def test_live_inspect_youtube_short(self):
         info = inspect_single_video("https://www.youtube.com/shorts/mBQf3uEftcY")

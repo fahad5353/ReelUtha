@@ -54,6 +54,7 @@ export interface HistoryItem {
 export interface AppSettings {
   outputFolder: string;
   singleOutputFolder: string;
+  downloadQuality?: string;
   qty: number;
 }
 

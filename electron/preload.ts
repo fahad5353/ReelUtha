@@ -5,6 +5,8 @@ const api = {
   chooseFolder: () => ipcRenderer.invoke('reelutha:choose-folder'),
   chooseSingleFolder: () => ipcRenderer.invoke('reelutha:choose-single-folder'),
   setQty: (qty: number) => ipcRenderer.invoke('reelutha:call', 'set_qty', { qty }),
+  setDownloadQuality: (quality: string) =>
+    ipcRenderer.invoke('reelutha:call', 'set_download_quality', { quality }),
   addMainProfile: (input: unknown) => ipcRenderer.invoke('reelutha:call', 'add_main_profile', input),
   addSubProfile: (groupId: number, input: unknown) =>
     ipcRenderer.invoke('reelutha:call', 'add_sub_profile', { groupId, ...(input as object) }),

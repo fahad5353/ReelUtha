@@ -175,6 +175,25 @@ select:focus-visible {
   border-radius: 32px;
 }
 
+.top-right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quality-select {
+  width: auto !important;
+  max-width: 145px;
+  padding: 6px 10px !important;
+  font-size: 12px;
+  border-radius: 10px !important;
+  border: 1px solid var(--edge) !important;
+  background: #35271f !important;
+  color: var(--gold) !important;
+  font-weight: 600;
+}
+
 .folder-btn {
   justify-self: end;
   text-align: left;

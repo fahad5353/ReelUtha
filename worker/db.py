@@ -523,6 +523,7 @@ class Database:
         settings = {
             "outputFolder": self.get_setting("output_folder", ""),
             "singleOutputFolder": self.get_setting("single_output_folder", ""),
+            "downloadQuality": self.get_setting("download_quality", "best"),
             "qty": qty,
         }
 

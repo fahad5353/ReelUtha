@@ -16,6 +16,7 @@ test('Phase 2 & 3: Golden Branch UI, anchored menu, and SQLite profile persisten
   await page.setViewportSize({ width: 1366, height: 768 });
 
   await expect(page.getByText('No profiles saved yet')).toBeVisible();
+  await expect(page.getByLabel('Download quality')).toHaveValue('best');
   await expect(page.getByRole('button', { name: /Output folder/i })).toContainText('Choose folder');
   await expect(page.getByRole('button', { name: 'Download Latest Videos' })).toBeDisabled();
 

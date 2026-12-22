@@ -47,7 +47,7 @@ class TestGroupMode(unittest.TestCase):
                     )
                 ]
 
-            def fake_download(item, staging_dir, on_progress=None):
+            def fake_download(item, staging_dir, on_progress=None, **kwargs):
                 p = os.path.join(staging_dir, f"{item.media_id}.mp4")
                 with open(p, "wb") as f:
                     f.write(item.media_id.encode("utf-8"))

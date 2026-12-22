@@ -320,19 +320,39 @@ export function App() {
       <header className="top">
         <ReelUthaLogo />
         <HeroCenter />
-        <button
-          type="button"
-          className="btn folder-btn"
-          onClick={() => void handleChooseFolder()}
-          title={settings.outputFolder || 'Choose output folder'}
-        >
-          <UiIcon name="folder" />
-          <div className="folder-text">
-            <small>Output folder</small>
-            <b>{settings.outputFolder || 'Choose folder'}</b>
-          </div>
-          <UiIcon name="chevron-down" />
-        </button>
+        <div className="top-right">
+          <select
+            className="quality-select"
+            aria-label="Download quality"
+            title="Download quality"
+            disabled={isRunning}
+            value={settings.downloadQuality || 'best'}
+            onChange={async (e) => {
+              const fresh = await bridge.setDownloadQuality(e.target.value);
+              syncState(fresh);
+            }}
+          >
+            <option value="best">Best (Default)</option>
+            <option value="fast_mp4">Fast MP4 (Small)</option>
+            <option value="1080p">1080p HD</option>
+            <option value="720p">720p HD</option>
+            <option value="480p">480p SD</option>
+            <option value="360p">360p (Data Saver)</option>
+          </select>
+          <button
+            type="button"
+            className="btn folder-btn"
+            onClick={() => void handleChooseFolder()}
+            title={settings.outputFolder || 'Choose output folder'}
+          >
+            <UiIcon name="folder" />
+            <div className="folder-text">
+              <small>Output folder</small>
+              <b>{settings.outputFolder || 'Choose folder'}</b>
+            </div>
+            <UiIcon name="chevron-down" />
+          </button>
+        </div>
       </header>
 
       <div className="toast" role="status">

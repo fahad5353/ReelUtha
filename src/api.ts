@@ -24,6 +24,7 @@ export interface ReelUthaBridge {
   chooseFolder: () => Promise<string | null>;
   chooseSingleFolder: () => Promise<string | null>;
   setQty: (qty: number) => Promise<AppState>;
+  setDownloadQuality: (quality: string) => Promise<AppState>;
   addMainProfile: (input: AddSourceInput) => Promise<AppState>;
   addSubProfile: (groupId: number, input: AddSourceInput) => Promise<AppState>;
   editNickname: (sourceId: number, nickname: string) => Promise<AppState>;

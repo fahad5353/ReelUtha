@@ -216,6 +216,16 @@ def list_source_items(source: dict, limit: int = 25) -> list[MediaItem]:
     raise SourceUnreachableError(f"Unsupported platform: {platform}")
 
 
+QUALITY_FORMATS: dict[str, str] = {
+    "best": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+    "fast_mp4": "best[ext=mp4][height<=720]/best[ext=mp4]/bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best",
+    "1080p": "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
+    "720p": "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best",
+    "480p": "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best",
+    "360p": "best[height<=360][ext=mp4]/bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/best",
+}
+
+
 def _make_progress_hook(on_progress):
     import time
 
@@ -228,9 +238,14 @@ def _make_progress_hook(on_progress):
         if status == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             downloaded = d.get("downloaded_bytes") or 0
-            pct = min(99, int(downloaded * 100 / total)) if total > 0 else 0
+            if total > 0:
+                pct = min(99, int(downloaded * 100 / total))
+            else:
+                frag_idx = d.get("fragment_index") or 0
+                frag_cnt = d.get("fragment_count") or 0
+                pct = min(99, int(frag_idx * 100 / frag_cnt)) if frag_cnt > 0 else 0
             now = time.monotonic()
-            if pct != state["last_pct"] or (now - state["last_emit"]) >= 0.4:
+            if pct != state["last_pct"] or (now - state["last_emit"]) >= 0.35:
                 state["last_pct"] = pct
                 state["last_emit"] = now
                 spd = d.get("speed")
@@ -242,17 +257,18 @@ def _make_progress_hook(on_progress):
     return hook
 
 
-def download_media_to_staging(item: MediaItem, staging_dir: str, on_progress=None) -> tuple[str, str]:
+def download_media_to_staging(item: MediaItem, staging_dir: str, on_progress=None, quality: str = "best") -> tuple[str, str]:
     """
     Download a single MediaItem into `staging_dir`. Returns (staging_file_path, ext).
     """
     import os
 
+    fmt = QUALITY_FORMATS.get(quality, QUALITY_FORMATS["best"])
     out_tmpl = os.path.join(staging_dir, f"{item.platform}_{item.media_id}.%(ext)s")
     opts = {
         "quiet": True,
         "no_warnings": True,
-        "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+        "format": fmt,
         "merge_output_format": "mp4",
         "outtmpl": out_tmpl,
         "retries": 2,
