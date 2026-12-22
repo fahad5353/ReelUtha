@@ -185,6 +185,9 @@ def main() -> None:
                 elif method == "set_source_enabled":
                     db.set_source_enabled(int(params["sourceId"]), bool(params["enabled"]))
                     result = db.get_full_state(latest_progress)
+                elif method == "set_source_qty":
+                    db.set_source_qty(int(params["sourceId"]), int(params["qty"]))
+                    result = db.get_full_state(latest_progress)
                 elif method == "merge_groups":
                     target_id = db.merge_groups_into_pack([int(x) for x in params["groupIds"]])
                     result = {"state": db.get_full_state(latest_progress), "groupId": target_id}

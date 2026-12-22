@@ -20,6 +20,7 @@ export function App() {
   const [subFormGroupId, setSubFormGroupId] = useState<number | null>(null);
   const [subLinkDraft, setSubLinkDraft] = useState('');
   const [subNickDraft, setSubNickDraft] = useState('');
+  const [subError, setSubError] = useState('');
   const [needsSubTab, setNeedsSubTab] = useState<{ baseUrl: string; handle: string } | null>(null);
   const [toast, setToast] = useState('');
   const [runLock, setRunLock] = useState(false);
@@ -184,14 +185,17 @@ export function App() {
     if (!parsed.ok) {
       if (parsed.needsTabChoice) {
         setNeedsSubTab({ baseUrl: parsed.baseUrl, handle: parsed.handle });
+        setSubError('');
         setToast('');
         return;
       }
+      setSubError(parsed.error);
       setToast(parsed.error);
       return;
     }
     const nickErr = validateNickname(subNickDraft);
     if (nickErr) {
+      setSubError(nickErr);
       setToast(nickErr);
       return;
     }
@@ -207,10 +211,13 @@ export function App() {
       setSubFormGroupId(null);
       setSubLinkDraft('');
       setSubNickDraft('');
+      setSubError('');
       setNeedsSubTab(null);
       setToast(`Added sub-profile @${parsed.handle}`);
     } catch (ex) {
-      setToast(ex instanceof Error ? ex.message : 'Could not add sub-profile.');
+      const msg = ex instanceof Error ? ex.message : 'Could not add sub-profile.';
+      setSubError(msg);
+      setToast(msg);
     }
   };
 
@@ -251,6 +258,39 @@ export function App() {
       return null;
     });
   }, []);
+
+  const renderQtyStepper = (src: SourceAccount) => {
+    const q = src.qty ?? 1;
+    return (
+      <div className="qty-stepper" title="Videos to download for this profile">
+        <button
+          type="button"
+          title="Increase videos for this profile"
+          aria-label={`Increase videos for ${displayName(src)}`}
+          disabled={isRunning}
+          onClick={async () => {
+            const fresh = await bridge.setSourceQty(src.id, q + 1);
+            syncState(fresh);
+          }}
+        >
+          ▲
+        </button>
+        <span>{q}</span>
+        <button
+          type="button"
+          title="Decrease videos for this profile"
+          aria-label={`Decrease videos for ${displayName(src)}`}
+          disabled={isRunning || q <= 1}
+          onClick={async () => {
+            const fresh = await bridge.setSourceQty(src.id, Math.max(1, q - 1));
+            syncState(fresh);
+          }}
+        >
+          ▼
+        </button>
+      </div>
+    );
+  };
 
   if (!state) {
     return (
@@ -570,6 +610,8 @@ export function App() {
                           {subs.length} subs <UiIcon name={isExp ? 'chevron-up' : 'chevron-down'} />
                         </button>
 
+                        {g.mode === 'all_sources' && renderQtyStepper(main)}
+
                         <button
                           type="button"
                           className="open-ext"
@@ -663,6 +705,7 @@ export function App() {
                                 <span className={`state ${isHit ? 'fresh' : ''}`}>
                                   {sub.lastStatus || 'Ready'}
                                 </span>
+                                {g.mode === 'all_sources' && renderQtyStepper(sub)}
                                 <button
                                   type="button"
                                   className="open-ext"
@@ -744,6 +787,7 @@ export function App() {
                                   onChange={(e) => setSubNickDraft(e.target.value)}
                                 />
                               </label>
+                              {subError && <div className="error-text" role="alert">{subError}</div>}
                               <div className="line">
                                 <button type="submit" className="btn go">
                                   Save sub-profile
@@ -753,6 +797,7 @@ export function App() {
                                   className="btn lite"
                                   onClick={() => {
                                     setSubFormGroupId(null);
+                                    setSubError('');
                                     setNeedsSubTab(null);
                                   }}
                                 >
@@ -768,6 +813,7 @@ export function App() {
                                 setSubFormGroupId(g.id);
                                 setSubLinkDraft('');
                                 setSubNickDraft('');
+                                setSubError('');
                                 setNeedsSubTab(null);
                               }}
                             >
@@ -947,6 +993,7 @@ export function App() {
                               </div>
                             </div>
                             {s.lastStatus && <span className="state fresh">{s.lastStatus}</span>}
+                            {renderQtyStepper(s)}
                             <button
                               type="button"
                               className="open-ext"

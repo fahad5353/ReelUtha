@@ -24,6 +24,8 @@ const api = {
     ipcRenderer.invoke('reelutha:call', 'set_group_mode', { groupId, mode }),
   setSourceEnabled: (sourceId: number, enabled: boolean) =>
     ipcRenderer.invoke('reelutha:call', 'set_source_enabled', { sourceId, enabled }),
+  setSourceQty: (sourceId: number, qty: number) =>
+    ipcRenderer.invoke('reelutha:call', 'set_source_qty', { sourceId, qty }),
   mergeGroups: (groupIds: number[]) =>
     ipcRenderer.invoke('reelutha:call', 'merge_groups', { groupIds }),
   createCustomGroup: (name: string) =>

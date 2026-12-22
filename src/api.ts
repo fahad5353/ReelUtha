@@ -37,6 +37,7 @@ export interface ReelUthaBridge {
   deleteGroup: (groupId: number) => Promise<AppState>;
   setGroupMode: (groupId: number, mode: 'latest_n' | 'all_sources') => Promise<AppState>;
   setSourceEnabled: (sourceId: number, enabled: boolean) => Promise<AppState>;
+  setSourceQty: (sourceId: number, qty: number) => Promise<AppState>;
   mergeGroups: (groupIds: number[]) => Promise<{ state: AppState; groupId: number }>;
   createCustomGroup: (name: string) => Promise<{ state: AppState; customGroupId: number }>;
   renameCustomGroup: (customGroupId: number, name: string) => Promise<AppState>;

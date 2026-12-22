@@ -515,6 +515,42 @@ small {
   background: #493329;
 }
 
+.qty-stepper {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  line-height: 1;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: #241a15;
+  padding: 1px 0;
+  flex: none;
+}
+
+.qty-stepper button {
+  padding: 0;
+  width: 100%;
+  height: 11px;
+  display: grid;
+  place-items: center;
+  color: var(--mut);
+  font-size: 9px;
+}
+
+.qty-stepper button:hover:not(:disabled) {
+  color: var(--gold);
+  background: #3d2c22;
+}
+
+.qty-stepper span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold);
+  padding: 1px 0;
+}
+
 .panel-card {
   background: var(--tile);
   border: 1px solid var(--edge);

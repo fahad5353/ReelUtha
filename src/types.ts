@@ -11,6 +11,7 @@ export interface SourceAccount {
   canonicalUrl: string;
   nickname: string;
   enabled?: boolean;
+  qty?: number;
   lastTitle?: string | null;
   lastStatus?: string | null;
   lastScannedAt?: string | null;

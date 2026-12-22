@@ -25,20 +25,34 @@ class TestCustomGroups(unittest.TestCase):
 
             cid = db.create_custom_group("Daily Reels")
             db.set_custom_group_members(cid, src_ids)
+            # Set alpha qty=2 and beta qty=1
+            db.set_source_qty(src_ids[0], 2)
+            db.set_source_qty(src_ids[1], 1)
 
             def fake_list(src, limit=25):
                 return [
                     MediaItem(
                         platform=src["platform"],
-                        media_id=f"cg_{src['handle']}",
-                        canonical_url=f"https://example.com/{src['handle']}",
-                        title=f"Clip {src['handle']}",
-                        publish_ts=1700000000,
+                        media_id=f"cg_{src['handle']}_1",
+                        canonical_url=f"https://example.com/{src['handle']}/1",
+                        title=f"Clip {src['handle']} 1",
+                        publish_ts=1700000002,
                         source_id=src["id"],
                         source_position=src["position"],
                         source_handle=src["handle"],
                         source_tab=src["tab"],
-                    )
+                    ),
+                    MediaItem(
+                        platform=src["platform"],
+                        media_id=f"cg_{src['handle']}_2",
+                        canonical_url=f"https://example.com/{src['handle']}/2",
+                        title=f"Clip {src['handle']} 2",
+                        publish_ts=1700000001,
+                        source_id=src["id"],
+                        source_position=src["position"],
+                        source_handle=src["handle"],
+                        source_tab=src["tab"],
+                    ),
                 ]
 
             def fake_download(item, staging_dir, on_progress=None):
@@ -53,18 +67,19 @@ class TestCustomGroups(unittest.TestCase):
                 runner = DownloadRunner(db, lambda *_: None)
                 res = runner.run_custom_groups([cid], qty=1, output_folder=out_dir)
 
-            self.assertEqual(res["completed"], 2)
+            self.assertEqual(res["completed"], 3)
             st2 = db.get_full_state()
-            self.assertEqual(st2["customGroups"][0]["lastSummary"], "Saved 2 videos from 2 profiles")
-            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alpha.mp4")))
-            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip beta.mp4")))
+            self.assertEqual(st2["customGroups"][0]["lastSummary"], "Saved 3 videos from 2 profiles")
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alpha 1.mp4")))
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alpha 2.mp4")))
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip beta 1.mp4")))
 
             # Deleting custom group keeps saved profiles and history intact
             db.delete_custom_group(cid)
             st3 = db.get_full_state()
             self.assertEqual(len(st3["customGroups"]), 0)
             self.assertEqual(len(st3["groups"]), 2)
-            self.assertEqual(len(st3["history"]), 2)
+            self.assertEqual(len(st3["history"]), 3)
             db.conn.close()
 
 

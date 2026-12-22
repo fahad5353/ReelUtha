@@ -115,7 +115,11 @@ class DownloadRunner:
         total_saved = 0
         state_snapshot = self.db.get_full_state()
         cg_map = {cg["id"]: cg for cg in state_snapshot.get("customGroups", [])}
-        total_target = sum(len(cg_map[cid]["sources"]) * qty for cid in custom_group_ids if cid in cg_map)
+        total_target = sum(
+            sum(max(1, int(s.get("qty") or qty)) for s in cg_map[cid]["sources"])
+            for cid in custom_group_ids
+            if cid in cg_map
+        )
 
         try:
             for cid in custom_group_ids:
@@ -241,11 +245,18 @@ class DownloadRunner:
         def is_used(platform: str, media_id: str) -> bool:
             return self.db.is_downloaded(platform, media_id)
 
+        source_qty_map = {
+            s["id"]: max(1, int(s.get("qty") or qty))
+            for s in sources
+        }
         if group_mode == "all_sources":
             candidates = []
             for s_tuple in sources_items:
-                candidates.extend(select_group_candidates([s_tuple], qty=qty + 2, is_used_fn=is_used))
-            target_for_group = qty * len(sources)
+                src_pos = s_tuple[0]
+                src_obj = next((s for s in sources if s["position"] == src_pos), None)
+                s_qty = source_qty_map.get(src_obj["id"], qty) if src_obj else qty
+                candidates.extend(select_group_candidates([s_tuple], qty=s_qty + 2, is_used_fn=is_used))
+            target_for_group = sum(source_qty_map.values())
         else:
             # Fetch enough candidates (qty + extra in case a download fails and we fall back to next candidate)
             candidates = select_group_candidates(sources_items, qty=qty + 4, is_used_fn=is_used)
@@ -260,7 +271,7 @@ class DownloadRunner:
             for item in candidates:
                 if saved_count >= target_for_group or self.stop_event.is_set():
                     break
-                if group_mode == "all_sources" and saved_per_source.get(item.source_id, 0) >= qty:
+                if group_mode == "all_sources" and saved_per_source.get(item.source_id, 0) >= source_qty_map.get(item.source_id, qty):
                     continue
                 if not self.db.reserve_media(item.platform, item.media_id):
                     continue

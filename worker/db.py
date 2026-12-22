@@ -41,6 +41,7 @@ class Database:
                 canonical_url TEXT NOT NULL,
                 nickname TEXT NOT NULL DEFAULT '',
                 enabled INTEGER NOT NULL DEFAULT 1,
+                qty INTEGER NOT NULL DEFAULT 1,
                 last_title TEXT,
                 last_status TEXT,
                 last_scanned_at TEXT,
@@ -124,6 +125,7 @@ class Database:
             "ALTER TABLE groups ADD COLUMN mode TEXT NOT NULL DEFAULT 'latest_n'",
             "ALTER TABLE groups ADD COLUMN last_summary TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE sources ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE sources ADD COLUMN qty INTEGER NOT NULL DEFAULT 1",
         ):
             try:
                 self.conn.execute(stmt)
@@ -272,6 +274,11 @@ class Database:
 
     def set_source_enabled(self, source_id: int, enabled: bool) -> None:
         self.conn.execute("UPDATE sources SET enabled = ? WHERE id = ?", (1 if enabled else 0, source_id))
+        self.conn.commit()
+
+    def set_source_qty(self, source_id: int, qty: int) -> None:
+        clean_qty = max(1, int(qty))
+        self.conn.execute("UPDATE sources SET qty = ? WHERE id = ?", (clean_qty, source_id))
         self.conn.commit()
 
     def merge_groups_into_pack(self, group_ids: list[int]) -> int:
@@ -479,6 +486,7 @@ class Database:
                     "canonicalUrl": r["canonical_url"],
                     "nickname": r["nickname"],
                     "enabled": bool(r["enabled"]),
+                    "qty": int(r["qty"]) if r["qty"] else 1,
                     "lastTitle": r["last_title"],
                     "lastStatus": r["last_status"],
                     "lastScannedAt": r["last_scanned_at"],
@@ -547,6 +555,7 @@ class Database:
                             "canonicalUrl": r["canonical_url"],
                             "nickname": r["nickname"],
                             "enabled": bool(r["enabled"]),
+                            "qty": int(r["qty"]) if r["qty"] else 1,
                             "lastTitle": r["last_title"],
                             "lastStatus": r["last_status"],
                         }
