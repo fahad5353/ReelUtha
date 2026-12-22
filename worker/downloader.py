@@ -44,6 +44,7 @@ class DownloadRunner:
         total_target = len(group_ids) * qty
         quality = self.db.get_setting("download_quality", "best")
         cookies_file = self.db.get_setting("cookies_file", "")
+        cookies_browser = self.db.get_setting("cookies_browser", "")
         partial_notes: list[str] = []
 
         cur = self.db.conn.cursor()
@@ -78,7 +79,15 @@ class DownloadRunner:
                 })
 
                 saved_for_group = self._process_single_group(
-                    group, group_display, qty, output_folder, total_saved, total_target, quality=quality, cookies_file=cookies_file
+                    group,
+                    group_display,
+                    qty,
+                    output_folder,
+                    total_saved,
+                    total_target,
+                    quality=quality,
+                    cookies_file=cookies_file,
+                    cookies_browser=cookies_browser,
                 )
                 total_saved += saved_for_group
                 if 0 < saved_for_group < qty:
@@ -122,6 +131,7 @@ class DownloadRunner:
         total_saved = 0
         quality = self.db.get_setting("download_quality", "best")
         cookies_file = self.db.get_setting("cookies_file", "")
+        cookies_browser = self.db.get_setting("cookies_browser", "")
         state_snapshot = self.db.get_full_state()
         cg_map = {cg["id"]: cg for cg in state_snapshot.get("customGroups", [])}
         total_target = sum(
@@ -169,6 +179,7 @@ class DownloadRunner:
                         quality=quality,
                         profile_subfolder=pg_profile_name,
                         cookies_file=cookies_file,
+                        cookies_browser=cookies_browser,
                     )
                     group_saved += saved
                     total_saved += saved
@@ -205,6 +216,7 @@ class DownloadRunner:
         quality: str = "best",
         profile_subfolder: str = "",
         cookies_file: str = "",
+        cookies_browser: str = "",
     ) -> int:
         gid = group["id"]
         group_mode = group.get("mode", "latest_n")
@@ -234,7 +246,12 @@ class DownloadRunner:
             pending_new_ids = {r["media_id"] for r in pending_rows}
 
             try:
-                raw_items = list_source_items(src, limit=max(8, qty * 3))
+                raw_items = list_source_items(
+                    src,
+                    limit=max(8, qty * 3),
+                    cookies_file=cookies_file,
+                    cookies_browser=cookies_browser,
+                )
                 new_items, older_items, new_ts, new_ids = classify_source_items(
                     raw_items, last_scan_ts, last_scan_ids, pending_new_ids
                 )
@@ -395,7 +412,13 @@ class DownloadRunner:
                         })
 
                     staging_file, ext = self._download_with_retries(
-                        item, staging_dir, retries=2, on_progress=on_dl_progress, quality=quality, cookies_file=cookies_file
+                        item,
+                        staging_dir,
+                        retries=2,
+                        on_progress=on_dl_progress,
+                        quality=quality,
+                        cookies_file=cookies_file,
+                        cookies_browser=cookies_browser,
                     )
                     ok, probe_err = verify_media_ffprobe(staging_file)
                     if not ok:
@@ -516,6 +539,7 @@ class DownloadRunner:
         on_progress=None,
         quality: str = "best",
         cookies_file: str = "",
+        cookies_browser: str = "",
     ) -> tuple[str, str]:
         last_exc: Exception | None = None
         for _attempt in range(retries + 1):
@@ -523,7 +547,12 @@ class DownloadRunner:
                 raise RuntimeError("Download stopped.")
             try:
                 return download_media_to_staging(
-                    item, staging_dir, on_progress=on_progress, quality=quality, cookies_file=cookies_file
+                    item,
+                    staging_dir,
+                    on_progress=on_progress,
+                    quality=quality,
+                    cookies_file=cookies_file,
+                    cookies_browser=cookies_browser,
                 )
             except Exception as ex:
                 last_exc = ex

@@ -32,7 +32,7 @@ class TestGroupMode(unittest.TestCase):
             c2_id = st["groups"][0]["sources"][1]["id"]
             db.set_source_enabled(c2_id, False)
 
-            def fake_list(src, limit=25):
+            def fake_list(src, limit=25, **kwargs):
                 return [
                     MediaItem(
                         platform=src["platform"],

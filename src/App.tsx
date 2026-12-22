@@ -1313,6 +1313,26 @@ export function App() {
               )}
             </div>
             <div className="line">
+              <select
+                className="quality-select"
+                aria-label="Browser cookies"
+                title="Use signed-in browser cookies for YouTube"
+                value={settings.cookiesBrowser || ''}
+                onChange={async (e) => {
+                  const fresh = await bridge.setCookiesBrowser(e.target.value);
+                  syncState(fresh);
+                  setToast(
+                    e.target.value
+                      ? `Using ${e.target.value} browser cookies.`
+                      : 'Browser cookies disabled.'
+                  );
+                }}
+              >
+                <option value="">Browser: None</option>
+                <option value="chrome">Chrome Cookies</option>
+                <option value="edge">Edge Cookies</option>
+                <option value="firefox">Firefox Cookies</option>
+              </select>
               <button
                 type="button"
                 className="btn"
@@ -1400,7 +1420,22 @@ export function App() {
 
       {tab === 'History' && (
         <div className="panel-card">
-          <h2 style={{ marginTop: 0 }}>Download history</h2>
+          <div className="actions" style={{ marginTop: 0 }}>
+            <h2 style={{ margin: 0 }}>Download history</h2>
+            <button
+              type="button"
+              className="btn"
+              disabled={isRunning}
+              title="Clear download cache so profiles can re-download latest videos"
+              onClick={async () => {
+                const fresh = await bridge.resetDownloadCache();
+                syncState(fresh);
+                setToast('Download cache reset. All profiles are ready to re-scan.');
+              }}
+            >
+              Reset Download Cache
+            </button>
+          </div>
           {history.length === 0 ? (
             <div className="rule">No downloads yet.</div>
           ) : (

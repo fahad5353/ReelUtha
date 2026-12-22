@@ -25,7 +25,7 @@ class TestPartialReport(unittest.TestCase):
             with open(fake_stage, "wb") as f:
                 f.write(b"dummy-mp4")
 
-            def fake_list(src, limit=25):
+            def fake_list(src, limit=25, **kwargs):
                 if src["position"] == 0:
                     return []
                 return [

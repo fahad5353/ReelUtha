@@ -26,6 +26,15 @@ def _parse_yt_timestamp(entry: dict) -> Optional[int]:
     return None
 
 
+def _apply_cookie_opts(opts: dict, cookies_file: str = "", cookies_browser: str = "") -> None:
+    import os
+
+    if cookies_browser in ("chrome", "edge", "firefox", "brave"):
+        opts["cookiesfrombrowser"] = (cookies_browser,)
+    elif cookies_file and os.path.isfile(cookies_file):
+        opts["cookiefile"] = cookies_file
+
+
 def list_youtube_source(
     source_id: int,
     source_position: int,
@@ -33,22 +42,37 @@ def list_youtube_source(
     tab: str,
     canonical_url: str,
     limit: int = 25,
+    cookies_file: str = "",
+    cookies_browser: str = "",
 ) -> list[MediaItem]:
+    import time
+
     expected_suffix = "/videos" if tab == "Videos" else "/shorts"
-    opts = {
+    opts: dict = {
         "quiet": True,
         "no_warnings": True,
         "extract_flat": True,
         "playlistend": limit,
         "ignoreerrors": True,
     }
-    try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(canonical_url, download=False)
-    except Exception as ex:
-        raise SourceUnreachableError(f"Could not reach YouTube source: {ex}") from ex
+    _apply_cookie_opts(opts, cookies_file, cookies_browser)
+
+    info = None
+    last_ex: Exception | None = None
+    for attempt in range(2):
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(canonical_url, download=False)
+            if info:
+                break
+        except Exception as ex:
+            last_ex = ex
+        if attempt == 0:
+            time.sleep(2)
 
     if not info:
+        if last_ex:
+            raise SourceUnreachableError(f"Could not reach YouTube source: {last_ex}") from last_ex
         raise SourceUnreachableError("Could not load YouTube channel tab.")
 
     actual_url = (info.get("webpage_url") or canonical_url).lower().rstrip("/")
@@ -155,21 +179,36 @@ def list_tiktok_source(
     tab: str,
     canonical_url: str,
     limit: int = 25,
+    cookies_file: str = "",
+    cookies_browser: str = "",
 ) -> list[MediaItem]:
-    opts = {
+    import time
+
+    opts: dict = {
         "quiet": True,
         "no_warnings": True,
         "extract_flat": True,
         "playlistend": limit,
         "ignoreerrors": True,
     }
-    try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(canonical_url, download=False)
-    except Exception as ex:
-        raise SourceUnreachableError(f"Could not reach TikTok profile: {ex}") from ex
+    _apply_cookie_opts(opts, cookies_file, cookies_browser)
+
+    info = None
+    last_ex: Exception | None = None
+    for attempt in range(2):
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(canonical_url, download=False)
+            if info:
+                break
+        except Exception as ex:
+            last_ex = ex
+        if attempt == 0:
+            time.sleep(2)
 
     if not info:
+        if last_ex:
+            raise SourceUnreachableError(f"Could not reach TikTok profile: {last_ex}") from last_ex
         raise SourceUnreachableError("Could not load TikTok profile.")
 
     entries = info.get("entries") or []
@@ -199,11 +238,18 @@ def list_tiktok_source(
     return items
 
 
-def list_source_items(source: dict, limit: int = 25) -> list[MediaItem]:
+def list_source_items(source: dict, limit: int = 25, cookies_file: str = "", cookies_browser: str = "") -> list[MediaItem]:
     platform = source["platform"]
     if platform == "youtube":
         return list_youtube_source(
-            source["id"], source["position"], source["handle"], source["tab"], source["canonicalUrl"], limit=limit
+            source["id"],
+            source["position"],
+            source["handle"],
+            source["tab"],
+            source["canonicalUrl"],
+            limit=limit,
+            cookies_file=cookies_file,
+            cookies_browser=cookies_browser,
         )
     if platform == "instagram":
         return list_instagram_source(
@@ -211,7 +257,14 @@ def list_source_items(source: dict, limit: int = 25) -> list[MediaItem]:
         )
     if platform == "tiktok":
         return list_tiktok_source(
-            source["id"], source["position"], source["handle"], source["tab"], source["canonicalUrl"], limit=limit
+            source["id"],
+            source["position"],
+            source["handle"],
+            source["tab"],
+            source["canonicalUrl"],
+            limit=limit,
+            cookies_file=cookies_file,
+            cookies_browser=cookies_browser,
         )
     raise SourceUnreachableError(f"Unsupported platform: {platform}")
 
@@ -263,6 +316,7 @@ def download_media_to_staging(
     on_progress=None,
     quality: str = "best",
     cookies_file: str = "",
+    cookies_browser: str = "",
 ) -> tuple[str, str]:
     """
     Download a single MediaItem into `staging_dir`. Returns (staging_file_path, ext).
@@ -271,46 +325,57 @@ def download_media_to_staging(
 
     fmt = QUALITY_FORMATS.get(quality, QUALITY_FORMATS["best"])
     out_tmpl = os.path.join(staging_dir, f"{item.platform}_{item.media_id}.%(ext)s")
-    opts: dict = {
-        "quiet": True,
-        "no_warnings": True,
-        "format": fmt,
-        "merge_output_format": "mp4",
-        "outtmpl": out_tmpl,
-        "retries": 2,
-        "sleep_interval": 1,
-        "max_sleep_interval": 3,
-        "extractor_args": {"youtube": {"player_client": ["android_vr", "ios"]}},
-        "progress_hooks": [_make_progress_hook(on_progress)],
-    }
-    if cookies_file and os.path.isfile(cookies_file):
-        opts["cookiefile"] = cookies_file
-    try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(item.canonical_url, download=True)
-            fn = ydl.prepare_filename(info)
-            if not os.path.exists(fn):
-                mp4_fn = os.path.splitext(fn)[0] + ".mp4"
-                if os.path.exists(mp4_fn):
-                    fn = mp4_fn
-            if not os.path.exists(fn):
-                raise RuntimeError("Downloaded file not found after yt-dlp.")
-            ext = os.path.splitext(fn)[1].lstrip(".") or "mp4"
-            return fn, ext
-    except Exception as yt_err:
-        if item.platform == "instagram":
-            # Fallback to instaloader direct video_url
-            L = instaloader.Instaloader(quiet=True)
-            post = instaloader.Post.from_shortcode(L.context, item.media_id)
-            if not post.video_url:
-                raise RuntimeError(f"Instagram video URL unavailable: {yt_err}") from yt_err
-            r = requests.get(post.video_url, timeout=30)
-            r.raise_for_status()
-            fn = os.path.join(staging_dir, f"{item.platform}_{item.media_id}.mp4")
-            with open(fn, "wb") as f:
-                f.write(r.content)
-            return fn, "mp4"
-        raise
+    client_profiles = [["android_vr", "ios"], ["tv_embedded", "web"], ["default"]] if item.platform == "youtube" else [None]
+
+    last_err: Exception | None = None
+    for clients in client_profiles:
+        opts: dict = {
+            "quiet": True,
+            "no_warnings": True,
+            "format": fmt,
+            "merge_output_format": "mp4",
+            "outtmpl": out_tmpl,
+            "retries": 2,
+            "sleep_interval": 1,
+            "max_sleep_interval": 3,
+            "progress_hooks": [_make_progress_hook(on_progress)],
+        }
+        if clients is not None:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        _apply_cookie_opts(opts, cookies_file, cookies_browser)
+
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(item.canonical_url, download=True)
+                fn = ydl.prepare_filename(info)
+                if not os.path.exists(fn):
+                    mp4_fn = os.path.splitext(fn)[0] + ".mp4"
+                    if os.path.exists(mp4_fn):
+                        fn = mp4_fn
+                if not os.path.exists(fn):
+                    raise RuntimeError("Downloaded file not found after yt-dlp.")
+                ext = os.path.splitext(fn)[1].lstrip(".") or "mp4"
+                return fn, ext
+        except Exception as yt_err:
+            last_err = yt_err
+            err_msg = str(yt_err).lower()
+            if item.platform == "youtube" and ("403" in err_msg or "forbidden" in err_msg or "sign in" in err_msg):
+                continue
+            if item.platform == "instagram":
+                L = instaloader.Instaloader(quiet=True)
+                post = instaloader.Post.from_shortcode(L.context, item.media_id)
+                if not post.video_url:
+                    raise RuntimeError(f"Instagram video URL unavailable: {yt_err}") from yt_err
+                r = requests.get(post.video_url, timeout=30)
+                r.raise_for_status()
+                fn = os.path.join(staging_dir, f"{item.platform}_{item.media_id}.mp4")
+                with open(fn, "wb") as f:
+                    f.write(r.content)
+                return fn, "mp4"
+            raise
+
+    assert last_err is not None
+    raise last_err
 
 
 def format_bytes(num_bytes: Optional[int]) -> str:

@@ -521,6 +521,26 @@ class Database:
         self.conn.execute("DELETE FROM errors")
         self.conn.commit()
 
+    def reset_download_cache(self) -> None:
+        self.conn.executescript(
+            """
+            DELETE FROM downloads;
+            DELETE FROM reservations;
+            DELETE FROM pending_items;
+            DELETE FROM errors;
+            UPDATE sources
+            SET last_title = NULL,
+                last_status = NULL,
+                last_scanned_at = NULL,
+                last_scan_ts = NULL,
+                last_scan_ids = '[]',
+                last_scan_error = NULL;
+            UPDATE groups SET last_summary = '';
+            UPDATE custom_groups SET last_summary = '';
+            """
+        )
+        self.conn.commit()
+
     def get_full_state(self, progress: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         qty_str = self.get_setting("qty", "1")
         try:
@@ -533,6 +553,7 @@ class Database:
             "singleOutputFolder": self.get_setting("single_output_folder", ""),
             "downloadQuality": self.get_setting("download_quality", "best"),
             "cookiesFile": self.get_setting("cookies_file", ""),
+            "cookiesBrowser": self.get_setting("cookies_browser", ""),
             "qty": qty,
         }
 

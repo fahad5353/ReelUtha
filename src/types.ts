@@ -57,6 +57,7 @@ export interface AppSettings {
   singleOutputFolder: string;
   downloadQuality?: string;
   cookiesFile?: string;
+  cookiesBrowser?: string;
   qty: number;
 }
 

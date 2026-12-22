@@ -56,6 +56,19 @@ class TestStorageAndDb(unittest.TestCase):
             self.assertTrue(final_p.exists())
             db.conn.close()
 
+    def test_reset_download_cache_preserves_profiles(self):
+        with tempfile.TemporaryDirectory() as td:
+            db = Database(os.path.join(td, "cache.db"))
+            gid = db.add_main_profile("https://www.youtube.com/@c/videos", "youtube", "Videos", "c", "Creator")
+            db.record_download("youtube", "v1", "Creator", "c", "Videos", "T1", "D:/T1.mp4", "sha1")
+            db.set_group_error(gid, "Creator", "c", "Videos", "Err", "unreachable")
+            db.reset_download_cache()
+            st = db.get_full_state()
+            self.assertEqual(len(st["groups"]), 1)
+            self.assertEqual(len(st["history"]), 0)
+            self.assertEqual(len(st["errors"]), 0)
+            db.conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

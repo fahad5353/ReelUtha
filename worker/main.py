@@ -140,6 +140,12 @@ def main() -> None:
                 elif method == "set_cookies_file":
                     db.set_setting("cookies_file", str(params.get("cookiesFile", "")))
                     result = db.get_full_state(latest_progress)
+                elif method == "set_cookies_browser":
+                    db.set_setting("cookies_browser", str(params.get("cookiesBrowser", "")))
+                    result = db.get_full_state(latest_progress)
+                elif method == "reset_download_cache":
+                    db.reset_download_cache()
+                    result = db.get_full_state(latest_progress)
                 elif method == "add_main_profile":
                     db.add_main_profile(
                         params["canonicalUrl"],

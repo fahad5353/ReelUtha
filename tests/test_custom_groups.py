@@ -30,7 +30,7 @@ class TestCustomGroups(unittest.TestCase):
             db.set_source_qty(src_ids[0], 2)
             db.set_source_qty(src_ids[1], 1)
 
-            def fake_list(src, limit=25):
+            def fake_list(src, limit=25, **kwargs):
                 return [
                     MediaItem(
                         platform=src["platform"],
@@ -114,7 +114,7 @@ class TestCustomGroups(unittest.TestCase):
             db.set_custom_group_profiles(cid, [g1])
             db.set_custom_group_fallback(cid, True)
 
-            def fake_list(src, limit=25):
+            def fake_list(src, limit=25, **kwargs):
                 if src["handle"] == "first":
                     return [
                         MediaItem("youtube", f"f{i}", f"https://youtube.com/watch?v=f{i}", f"First {i}", 1700000010 - i, src["id"], src["position"], src["handle"], src["tab"])
