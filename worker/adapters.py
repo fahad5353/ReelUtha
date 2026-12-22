@@ -272,6 +272,9 @@ def download_media_to_staging(item: MediaItem, staging_dir: str, on_progress=Non
         "merge_output_format": "mp4",
         "outtmpl": out_tmpl,
         "retries": 2,
+        "sleep_interval": 1,
+        "max_sleep_interval": 3,
+        "extractor_args": {"youtube": {"player_client": ["android_vr", "web"]}},
         "progress_hooks": [_make_progress_hook(on_progress)],
     }
     try:

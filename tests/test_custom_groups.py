@@ -71,9 +71,9 @@ class TestCustomGroups(unittest.TestCase):
             self.assertEqual(res["completed"], 3)
             st2 = db.get_full_state()
             self.assertEqual(st2["customGroups"][0]["lastSummary"], "Saved 3 videos from 2 profiles")
-            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alpha 1.mp4")))
-            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alphasub 1.mp4")))
-            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip beta 1.mp4")))
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Alpha", "Clip alpha 1.mp4")))
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Alpha", "Clip alphasub 1.mp4")))
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Beta", "Clip beta 1.mp4")))
 
             # Verify alpha profile inside custom group still has its sub-profile intact
             cg_pgs = st2["customGroups"][0]["profileGroups"]

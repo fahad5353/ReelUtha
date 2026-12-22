@@ -83,9 +83,12 @@ def build_final_path(
     media_id: str,
     platform: str,
     ext: str,
+    subfolder_name: str = "",
 ) -> Path:
     root = Path(output_folder)
     group_dir = root / sanitize_filename(main_display_name, fallback="Profile", max_len=80)
+    if subfolder_name.strip():
+        group_dir = group_dir / sanitize_filename(subfolder_name, fallback="Profile", max_len=80)
     group_dir.mkdir(parents=True, exist_ok=True)
 
     ext_clean = ext.lstrip(".").lower() or "mp4"

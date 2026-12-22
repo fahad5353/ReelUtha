@@ -135,7 +135,9 @@ class DownloadRunner:
                 for pg in pgs:
                     if self.stop_event.is_set():
                         break
-                    pg_qty = max(1, int(pg["sources"][0].get("qty") or qty))
+                    pg_main = pg["sources"][0]
+                    pg_profile_name = pg_main["nickname"].strip() or f"@{pg_main['handle']}"
+                    pg_qty = max(1, int(pg_main.get("qty") or qty))
                     pg_run = {
                         **pg,
                         "fallbackToFirst": bool(cg.get("fallbackToFirst", False)) or bool(pg.get("fallbackToFirst", False)),
@@ -145,13 +147,20 @@ class DownloadRunner:
                         "running": True,
                         "groupId": cid,
                         "currentGroup": cg["name"],
-                        "currentItem": pg["sources"][0]["nickname"] or f"@{pg['sources'][0]['handle']}",
+                        "currentItem": pg_profile_name,
                         "completed": total_saved,
                         "total": total_target,
                         "percent": overall_pct,
                     })
                     saved = self._process_single_group(
-                        pg_run, cg["name"], pg_qty, output_folder, total_saved, total_target, quality=quality
+                        pg_run,
+                        cg["name"],
+                        pg_qty,
+                        output_folder,
+                        total_saved,
+                        total_target,
+                        quality=quality,
+                        profile_subfolder=pg_profile_name,
                     )
                     group_saved += saved
                     total_saved += saved
@@ -184,6 +193,7 @@ class DownloadRunner:
         total_saved_so_far: int,
         total_target: int,
         quality: str = "best",
+        profile_subfolder: str = "",
     ) -> int:
         gid = group["id"]
         group_mode = group.get("mode", "latest_n")
@@ -391,6 +401,7 @@ class DownloadRunner:
                         media_id=item.media_id,
                         platform=item.platform,
                         ext=ext,
+                        subfolder_name=profile_subfolder,
                     )
                     atomic_move_to_final(staging_file, final_path)
 
