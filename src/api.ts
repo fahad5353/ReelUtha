@@ -45,6 +45,8 @@ export interface ReelUthaBridge {
   renameCustomGroup: (customGroupId: number, name: string) => Promise<AppState>;
   deleteCustomGroup: (customGroupId: number) => Promise<AppState>;
   setCustomGroupMembers: (customGroupId: number, sourceIds: number[]) => Promise<AppState>;
+  setCustomGroupProfiles: (customGroupId: number, profileGroupIds: number[]) => Promise<AppState>;
+  splitGroup: (groupId: number) => Promise<AppState>;
   startCustomGroupDownload: (customGroupIds: number[], qty: number, outputFolder: string) => Promise<AppState>;
   startDownload: (groupIds: number[], qty: number, outputFolder: string) => Promise<AppState>;
   retryGroup: (groupId: number, qty: number, outputFolder: string) => Promise<AppState>;

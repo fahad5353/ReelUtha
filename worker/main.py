@@ -212,6 +212,15 @@ def main() -> None:
                         [int(x) for x in params["sourceIds"]],
                     )
                     result = db.get_full_state(latest_progress)
+                elif method == "set_custom_group_profiles":
+                    db.set_custom_group_profiles(
+                        int(params["customGroupId"]),
+                        [int(x) for x in params["profileGroupIds"]],
+                    )
+                    result = db.get_full_state(latest_progress)
+                elif method == "split_group":
+                    db.split_group(int(params["groupId"]))
+                    result = db.get_full_state(latest_progress)
                 elif method == "start_custom_group_download":
                     prog = runner.run_custom_groups(
                         [int(x) for x in params["customGroupIds"]],

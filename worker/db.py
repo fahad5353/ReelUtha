@@ -119,6 +119,14 @@ class Database:
                 FOREIGN KEY(custom_group_id) REFERENCES custom_groups(id) ON DELETE CASCADE,
                 FOREIGN KEY(source_id) REFERENCES sources(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS custom_group_profiles (
+                custom_group_id INTEGER NOT NULL,
+                profile_group_id INTEGER NOT NULL,
+                PRIMARY KEY(custom_group_id, profile_group_id),
+                FOREIGN KEY(custom_group_id) REFERENCES custom_groups(id) ON DELETE CASCADE,
+                FOREIGN KEY(profile_group_id) REFERENCES groups(id) ON DELETE CASCADE
+            );
             """
         )
         self.conn.commit()
@@ -136,6 +144,18 @@ class Database:
                 self.conn.commit()
             except sqlite3.OperationalError:
                 pass
+        # Migrate legacy custom_group_members -> custom_group_profiles once if empty
+        cgp_count = self.conn.execute("SELECT COUNT(*) FROM custom_group_profiles").fetchone()[0]
+        if cgp_count == 0:
+            self.conn.execute(
+                """
+                INSERT OR IGNORE INTO custom_group_profiles(custom_group_id, profile_group_id)
+                SELECT DISTINCT m.custom_group_id, s.group_id
+                FROM custom_group_members m
+                INNER JOIN sources s ON s.id = m.source_id
+                """
+            )
+            self.conn.commit()
 
     def seed_fixture_if_empty(self) -> None:
         count = self.conn.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
@@ -356,6 +376,45 @@ class Database:
             )
         self.conn.commit()
 
+    def set_custom_group_profiles(self, custom_group_id: int, profile_group_ids: list[int]) -> None:
+        self.conn.execute("DELETE FROM custom_group_profiles WHERE custom_group_id = ?", (custom_group_id,))
+        for pgid in profile_group_ids:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO custom_group_profiles(custom_group_id, profile_group_id) VALUES(?, ?)",
+                (custom_group_id, int(pgid)),
+            )
+        self.conn.commit()
+
+    def split_group(self, group_id: int) -> list[int]:
+        rows = self.conn.execute(
+            "SELECT id FROM sources WHERE group_id = ? ORDER BY position ASC",
+            (group_id,),
+        ).fetchall()
+        if len(rows) <= 1:
+            self.set_group_mode(group_id, "latest_n")
+            return [group_id]
+        cg_rows = self.conn.execute(
+            "SELECT custom_group_id FROM custom_group_profiles WHERE profile_group_id = ?",
+            (group_id,),
+        ).fetchall()
+        cg_ids = [r["custom_group_id"] for r in cg_rows]
+
+        new_group_ids = [group_id]
+        cur = self.conn.cursor()
+        for r in rows[1:]:
+            cur.execute("INSERT INTO groups(created_at, mode) VALUES(?, 'latest_n')", (utc_now_iso(),))
+            new_gid = int(cur.lastrowid)
+            cur.execute("UPDATE sources SET group_id = ?, position = 0, enabled = 1 WHERE id = ?", (new_gid, r["id"]))
+            for cgid in cg_ids:
+                cur.execute(
+                    "INSERT OR IGNORE INTO custom_group_profiles(custom_group_id, profile_group_id) VALUES(?, ?)",
+                    (cgid, new_gid),
+                )
+            new_group_ids.append(new_gid)
+        cur.execute("UPDATE groups SET mode = 'latest_n' WHERE id = ?", (group_id,))
+        self.conn.commit()
+        return new_group_ids
+
     def reserve_media(self, platform: str, media_id: str) -> bool:
         try:
             already = self.conn.execute(
@@ -469,15 +528,15 @@ class Database:
 
         cg_member_rows = self.conn.execute(
             """
-            SELECT m.source_id, cg.name
-            FROM custom_group_members m
-            INNER JOIN custom_groups cg ON cg.id = m.custom_group_id
+            SELECT p.profile_group_id, cg.name
+            FROM custom_group_profiles p
+            INNER JOIN custom_groups cg ON cg.id = p.custom_group_id
             ORDER BY cg.id ASC
             """
         ).fetchall()
-        source_group_names: dict[int, list[str]] = {}
+        group_custom_names: dict[int, list[str]] = {}
         for mr in cg_member_rows:
-            source_group_names.setdefault(mr["source_id"], []).append(mr["name"])
+            group_custom_names.setdefault(mr["profile_group_id"], []).append(mr["name"])
 
         group_rows = self.conn.execute("SELECT id, mode, last_summary, fallback_to_first FROM groups ORDER BY id ASC").fetchall()
         error_rows = self.conn.execute("SELECT * FROM errors ORDER BY group_id ASC").fetchall()
@@ -514,7 +573,7 @@ class Database:
                     "nickname": r["nickname"],
                     "enabled": bool(r["enabled"]),
                     "qty": int(r["qty"]) if r["qty"] else 1,
-                    "customGroupNames": source_group_names.get(r["id"], []),
+                    "customGroupNames": group_custom_names.get(gid, []),
                     "lastTitle": r["last_title"],
                     "lastStatus": r["last_status"],
                     "lastScannedAt": r["last_scanned_at"],
@@ -556,41 +615,28 @@ class Database:
             for r in hist_rows
         ]
 
+        group_by_id = {g["id"]: g for g in groups}
         cg_rows = self.conn.execute("SELECT id, name, last_summary, fallback_to_first FROM custom_groups ORDER BY id ASC").fetchall()
         custom_groups = []
         for cg in cg_rows:
-            m_rows = self.conn.execute(
+            p_rows = self.conn.execute(
                 """
-                SELECT s.* FROM sources s
-                INNER JOIN custom_group_members m ON m.source_id = s.id
-                WHERE m.custom_group_id = ?
-                ORDER BY s.id ASC
+                SELECT profile_group_id FROM custom_group_profiles
+                WHERE custom_group_id = ?
+                ORDER BY profile_group_id ASC
                 """,
                 (cg["id"],),
             ).fetchall()
+            member_groups = [group_by_id[pr["profile_group_id"]] for pr in p_rows if pr["profile_group_id"] in group_by_id]
+            flat_sources = [g["sources"][0] for g in member_groups if g["sources"]]
             custom_groups.append(
                 {
                     "id": cg["id"],
                     "name": cg["name"],
                     "lastSummary": cg["last_summary"] or "",
                     "fallbackToFirst": bool(cg["fallback_to_first"]),
-                    "sources": [
-                        {
-                            "id": r["id"],
-                            "groupId": r["group_id"],
-                            "position": r["position"],
-                            "platform": r["platform"],
-                            "tab": r["tab"],
-                            "handle": r["handle"],
-                            "canonicalUrl": r["canonical_url"],
-                            "nickname": r["nickname"],
-                            "enabled": bool(r["enabled"]),
-                            "qty": int(r["qty"]) if r["qty"] else 1,
-                            "lastTitle": r["last_title"],
-                            "lastStatus": r["last_status"],
-                        }
-                        for r in m_rows
-                    ],
+                    "profileGroups": member_groups,
+                    "sources": flat_sources,
                 }
             )
 

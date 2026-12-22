@@ -94,6 +94,7 @@ export interface CustomGroup {
   name: string;
   lastSummary?: string;
   fallbackToFirst?: boolean;
+  profileGroups: ProfileGroup[];
   sources: SourceAccount[];
 }
 

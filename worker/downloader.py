@@ -116,7 +116,7 @@ class DownloadRunner:
         state_snapshot = self.db.get_full_state()
         cg_map = {cg["id"]: cg for cg in state_snapshot.get("customGroups", [])}
         total_target = sum(
-            sum(max(1, int(s.get("qty") or qty)) for s in cg_map[cid]["sources"])
+            sum(max(1, int(pg["sources"][0].get("qty") or qty)) for pg in cg_map[cid].get("profileGroups", []))
             for cid in custom_group_ids
             if cid in cg_map
         )
@@ -126,28 +126,33 @@ class DownloadRunner:
                 if self.stop_event.is_set():
                     break
                 cg = cg_map.get(cid)
-                if not cg or not cg["sources"]:
+                pgs = cg.get("profileGroups", []) if cg else []
+                if not cg or not pgs:
                     continue
-                fake_group = {
-                    "id": -cid,
-                    "mode": "all_sources",
-                    "fallbackToFirst": bool(cg.get("fallbackToFirst", False)),
-                    "sources": [{**s, "enabled": True} for s in cg["sources"]],
-                }
-                self.emit_progress({
-                    "running": True,
-                    "groupId": cid,
-                    "currentGroup": cg["name"],
-                    "currentItem": "Checking group profiles...",
-                    "completed": total_saved,
-                    "total": total_target,
-                    "percent": 0,
-                })
-                saved = self._process_single_group(
-                    fake_group, cg["name"], qty, output_folder, total_saved, total_target
-                )
-                total_saved += saved
-                summary = f"Saved {saved} video{'s' if saved != 1 else ''} from {len(cg['sources'])} profile{'s' if len(cg['sources']) != 1 else ''}"
+                group_saved = 0
+                for pg in pgs:
+                    if self.stop_event.is_set():
+                        break
+                    pg_qty = max(1, int(pg["sources"][0].get("qty") or qty))
+                    pg_run = {
+                        **pg,
+                        "fallbackToFirst": bool(cg.get("fallbackToFirst", False)) or bool(pg.get("fallbackToFirst", False)),
+                    }
+                    self.emit_progress({
+                        "running": True,
+                        "groupId": cid,
+                        "currentGroup": cg["name"],
+                        "currentItem": pg["sources"][0]["nickname"] or f"@{pg['sources'][0]['handle']}",
+                        "completed": total_saved,
+                        "total": total_target,
+                        "percent": 0,
+                    })
+                    saved = self._process_single_group(
+                        pg_run, cg["name"], pg_qty, output_folder, total_saved, total_target
+                    )
+                    group_saved += saved
+                    total_saved += saved
+                summary = f"Saved {group_saved} video{'s' if group_saved != 1 else ''} from {len(pgs)} profile{'s' if len(pgs) != 1 else ''}"
                 self.db.conn.execute("UPDATE custom_groups SET last_summary = ? WHERE id = ?", (summary, cid))
                 self.db.conn.commit()
 

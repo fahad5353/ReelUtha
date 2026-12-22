@@ -40,6 +40,10 @@ const api = {
     ipcRenderer.invoke('reelutha:call', 'delete_custom_group', { customGroupId }),
   setCustomGroupMembers: (customGroupId: number, sourceIds: number[]) =>
     ipcRenderer.invoke('reelutha:call', 'set_custom_group_members', { customGroupId, sourceIds }),
+  setCustomGroupProfiles: (customGroupId: number, profileGroupIds: number[]) =>
+    ipcRenderer.invoke('reelutha:call', 'set_custom_group_profiles', { customGroupId, profileGroupIds }),
+  splitGroup: (groupId: number) =>
+    ipcRenderer.invoke('reelutha:call', 'split_group', { groupId }),
   startCustomGroupDownload: (customGroupIds: number[], qty: number, outputFolder: string) =>
     ipcRenderer.invoke('reelutha:call', 'start_custom_group_download', { customGroupIds, qty, outputFolder }),
   startDownload: (groupIds: number[], qty: number, outputFolder: string) =>

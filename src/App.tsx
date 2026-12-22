@@ -524,20 +524,6 @@ export function App() {
                 >
                   Deselect all
                 </button>
-                {selected.size >= 2 && (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={async () => {
-                      const orderedIds = groups.filter((g) => selected.has(g.id)).map((g) => g.id);
-                      const res = await bridge.mergeGroups(orderedIds);
-                      syncState(res.state, res.groupId);
-                      setToast('Created group in All-sources mode.');
-                    }}
-                  >
-                    Group selected
-                  </button>
-                )}
                 <strong>
                   {selected.size} of {groups.length} selected
                 </strong>
@@ -587,6 +573,20 @@ export function App() {
                             </small>
                           </div>
                         </div>
+                        {g.mode === 'all_sources' && subs.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ fontSize: 12, padding: '4px 9px' }}
+                            onClick={async () => {
+                              const fresh = await bridge.splitGroup(g.id);
+                              syncState(fresh);
+                              setToast('Split into separate profiles.');
+                            }}
+                          >
+                            Split into separate profiles
+                          </button>
+                        )}
 
                         {main.lastTitle && <div className="caption">{main.lastTitle}</div>}
                         <span
@@ -909,66 +909,110 @@ export function App() {
                 <small>If others have no new videos, fill remaining slots from first profile</small>
               </label>
 
-              {openedGroup.sources.length === 0 ? (
+              {(openedGroup.profileGroups ?? []).length === 0 ? (
                 <div className="empty-state">
                   <h3>No profiles in this group yet</h3>
                   <p>Click + Add / Edit profiles above to add saved profiles.</p>
                 </div>
               ) : (
-                <div className="children" style={{ marginLeft: 8 }}>
-                  {openedGroup.sources.map((s) => (
-                    <div className="account" key={s.id}>
-                      <div className="person">
-                        <PlatformBadge platform={s.platform} />
-                        <div>
-                          <b>{displayName(s)}</b>
-                          <small>
-                            @{s.handle} · {s.tab}
-                          </small>
+                <div>
+                  {(openedGroup.profileGroups ?? []).map((pg) => {
+                    const pgMain = pg.sources[0];
+                    const pgSubs = pg.sources.slice(1);
+                    return (
+                      <div className="group" key={pg.id}>
+                        <div className="account">
+                          <div className="person">
+                            <PlatformBadge platform={pgMain.platform} />
+                            <div>
+                              <b>{displayName(pgMain)}</b>
+                              <small>
+                                {pgMain.nickname ? `@${pgMain.handle} · ` : ''}
+                                {pgMain.platform === 'youtube'
+                                  ? 'YouTube'
+                                  : pgMain.platform === 'instagram'
+                                    ? 'Instagram'
+                                    : 'TikTok'}{' '}
+                                · {pgMain.tab}
+                                {pgSubs.length > 0 ? ` · ${pgSubs.length} sub${pgSubs.length === 1 ? '' : 's'}` : ''}
+                              </small>
+                            </div>
+                          </div>
+                          {pgMain.lastStatus && <span className="state fresh">{pgMain.lastStatus}</span>}
+                          {renderQtyStepper(pgMain)}
+                          <button
+                            type="button"
+                            className="open-ext"
+                            title="Open in browser"
+                            aria-label={`Open ${displayName(pgMain)} in browser`}
+                            onClick={() => void bridge.openExternal(pgMain.canonicalUrl)}
+                          >
+                            <UiIcon name="external-link" size={14} />
+                          </button>
                         </div>
+                        {pgSubs.length > 0 && (
+                          <div className="children">
+                            {pgSubs.map((sub, idx) => (
+                              <div className="account" key={sub.id}>
+                                <span className="rank">{idx + 1}</span>
+                                <div className="person">
+                                  <PlatformBadge platform={sub.platform} />
+                                  <div>
+                                    <b>{displayName(sub)}</b>
+                                    <small>
+                                      @{sub.handle} · {sub.tab}
+                                    </small>
+                                  </div>
+                                </div>
+                                {sub.lastStatus && <span className="state fresh">{sub.lastStatus}</span>}
+                                <button
+                                  type="button"
+                                  className="open-ext"
+                                  title="Open in browser"
+                                  aria-label={`Open ${displayName(sub)} in browser`}
+                                  onClick={() => void bridge.openExternal(sub.canonicalUrl)}
+                                >
+                                  <UiIcon name="external-link" size={14} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                      {s.lastStatus && <span className="state fresh">{s.lastStatus}</span>}
-                      {renderQtyStepper(s)}
-                      <button
-                        type="button"
-                        className="open-ext"
-                        title="Open in browser"
-                        aria-label={`Open ${displayName(s)} in browser`}
-                        onClick={() => void bridge.openExternal(s.canonicalUrl)}
-                      >
-                        <UiIcon name="external-link" size={14} />
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
               {editingCustomGroupId === openedGroup.id && (
                 <div className="modal-inline">
                   <h3>Select saved profiles for {openedGroup.name}</h3>
-                  {groups.flatMap((g) => g.sources).length === 0 ? (
+                  {groups.length === 0 ? (
                     <small>No saved profiles yet. Add profiles in the Profiles tab first.</small>
                   ) : (
-                    groups.flatMap((g) => g.sources).map((src) => {
-                      const memberIds = new Set(openedGroup.sources.map((s) => s.id));
+                    groups.map((pg) => {
+                      const pgMain = pg.sources[0];
+                      const pgSubsCount = pg.sources.length - 1;
+                      const memberGroupIds = new Set((openedGroup.profileGroups ?? []).map((m) => m.id));
                       return (
                         <label
-                          key={src.id}
+                          key={pg.id}
                           style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
                         >
                           <input
                             type="checkbox"
-                            checked={memberIds.has(src.id)}
+                            checked={memberGroupIds.has(pg.id)}
                             onChange={async (e) => {
-                              const nextIds = new Set(memberIds);
-                              if (e.target.checked) nextIds.add(src.id);
-                              else nextIds.delete(src.id);
-                              const fresh = await bridge.setCustomGroupMembers(openedGroup.id, [...nextIds]);
+                              const nextIds = new Set(memberGroupIds);
+                              if (e.target.checked) nextIds.add(pg.id);
+                              else nextIds.delete(pg.id);
+                              const fresh = await bridge.setCustomGroupProfiles(openedGroup.id, [...nextIds]);
                               syncState(fresh);
                             }}
                           />
                           <span>
-                            {displayName(src)} (@{src.handle} · {src.tab})
+                            {displayName(pgMain)} (@{pgMain.handle} · {pgMain.tab}
+                            {pgSubsCount > 0 ? ` · ${pgSubsCount} sub${pgSubsCount === 1 ? '' : 's'}` : ''})
                           </span>
                         </label>
                       );

@@ -18,13 +18,14 @@ class TestCustomGroups(unittest.TestCase):
             out_dir = os.path.join(td, "out")
             os.makedirs(out_dir, exist_ok=True)
 
-            db.add_main_profile("https://www.youtube.com/@alpha/videos", "youtube", "Videos", "alpha", "Alpha")
-            db.add_main_profile("https://www.instagram.com/beta/reels/", "instagram", "Reels", "beta", "Beta")
+            g1 = db.add_main_profile("https://www.youtube.com/@alpha/videos", "youtube", "Videos", "alpha", "Alpha")
+            db.add_sub_profile(g1, "https://www.youtube.com/@alphasub/shorts", "youtube", "Shorts", "alphasub", "")
+            g2 = db.add_main_profile("https://www.instagram.com/beta/reels/", "instagram", "Reels", "beta", "Beta")
             st = db.get_full_state()
             src_ids = [g["sources"][0]["id"] for g in st["groups"]]
 
             cid = db.create_custom_group("Daily Reels")
-            db.set_custom_group_members(cid, src_ids)
+            db.set_custom_group_profiles(cid, [g1, g2])
             # Set alpha qty=2 and beta qty=1
             db.set_source_qty(src_ids[0], 2)
             db.set_source_qty(src_ids[1], 1)
@@ -71,8 +72,13 @@ class TestCustomGroups(unittest.TestCase):
             st2 = db.get_full_state()
             self.assertEqual(st2["customGroups"][0]["lastSummary"], "Saved 3 videos from 2 profiles")
             self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alpha 1.mp4")))
-            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alpha 2.mp4")))
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alphasub 1.mp4")))
             self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip beta 1.mp4")))
+
+            # Verify alpha profile inside custom group still has its sub-profile intact
+            cg_pgs = st2["customGroups"][0]["profileGroups"]
+            self.assertEqual(len(cg_pgs), 2)
+            self.assertEqual(len(cg_pgs[0]["sources"]), 2)
 
             # Verify customGroupNames populated on sources
             alpha_src = st2["groups"][0]["sources"][0]
@@ -93,14 +99,13 @@ class TestCustomGroups(unittest.TestCase):
             out_dir = os.path.join(td, "out")
             os.makedirs(out_dir, exist_ok=True)
 
-            db.add_main_profile("https://www.youtube.com/@first/videos", "youtube", "Videos", "first", "First")
-            db.add_main_profile("https://www.instagram.com/second/reels/", "instagram", "Reels", "second", "Second")
-            db.add_main_profile("https://www.tiktok.com/@third", "tiktok", "Posts", "third", "Third")
-            st = db.get_full_state()
-            src_ids = [g["sources"][0]["id"] for g in st["groups"]]
+            g1 = db.add_main_profile("https://www.youtube.com/@first/videos", "youtube", "Videos", "first", "First")
+            db.add_sub_profile(g1, "https://www.instagram.com/second/reels/", "instagram", "Reels", "second", "Second")
+            db.add_sub_profile(g1, "https://www.tiktok.com/@third", "tiktok", "Posts", "third", "Third")
+            db.set_group_mode(g1, "all_sources")
 
             cid = db.create_custom_group("Fallback Pack")
-            db.set_custom_group_members(cid, src_ids)
+            db.set_custom_group_profiles(cid, [g1])
             db.set_custom_group_fallback(cid, True)
 
             def fake_list(src, limit=25):
