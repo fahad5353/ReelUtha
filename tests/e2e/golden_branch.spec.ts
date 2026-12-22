@@ -25,6 +25,7 @@ test('Phase 2 & 3: Golden Branch UI, anchored menu, and SQLite profile persisten
   await expect(page.getByText('Choose a tab for @Google:')).toBeVisible();
   await page.getByRole('button', { name: 'Videos', exact: true }).click();
   await expect(page.getByText('@Google').first()).toBeVisible();
+  await expect(page.getByText('No Groups').first()).toBeVisible();
   await expect(page.getByText('1 of 1 selected')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open @Google in browser' })).toHaveAttribute('title', 'Open in browser');
 
@@ -90,13 +91,17 @@ test('Phase 2 & 3: Golden Branch UI, anchored menu, and SQLite profile persisten
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText('No profiles saved yet')).toBeVisible();
 
-  // 6. Verify Groups tab (create named group) and Single Video tab
+  // 6. Verify Groups tab (create named group, Back button, double-click drill-down) and Single Video tab
   await page.getByRole('tab', { name: 'Groups' }).click();
   await expect(page.getByText('No groups created yet')).toBeVisible();
   await page.getByPlaceholder('Enter group name (e.g. Daily Reels)').fill('Daily Reels');
   await page.getByRole('button', { name: '+ Create group' }).click();
+  await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByText('Daily Reels', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Download Group Videos' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download Group Videos' })).toBeEnabled();
+  await page.getByText('Daily Reels', { exact: true }).dblclick();
+  await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
 
   await page.getByRole('tab', { name: 'Single Video' }).click();
   await expect(page.getByText('Single video download')).toBeVisible();

@@ -32,6 +32,7 @@ export function App() {
   const [selectedCustomGroups, setSelectedCustomGroups] = useState<Set<number>>(new Set());
   const [customGroupNameDraft, setCustomGroupNameDraft] = useState('');
   const [editingCustomGroupId, setEditingCustomGroupId] = useState<number | null>(null);
+  const [openCustomGroupId, setOpenCustomGroupId] = useState<number | null>(null);
   const [menuTarget, setMenuTarget] = useState<{
     anchorEl: HTMLButtonElement;
     group: ProfileGroup;
@@ -54,6 +55,7 @@ export function App() {
     });
     const validCustomIds = new Set((next.customGroups ?? []).map((cg) => cg.id));
     setSelectedCustomGroups((prev) => new Set([...prev].filter((id) => validCustomIds.has(id))));
+    setOpenCustomGroupId((prev) => (prev !== null && validCustomIds.has(prev) ? prev : null));
   }, []);
 
   useEffect(() => {
@@ -223,19 +225,24 @@ export function App() {
 
   const handleRunDownload = async () => {
     if (!state || runLock || state.progress.running) return;
-    if (!state.settings.outputFolder) {
-      setToast('Choose an output folder first.');
-      return;
-    }
     if (selected.size === 0) {
       setToast('Select at least one profile.');
       return;
+    }
+    let targetFolder = state.settings.outputFolder;
+    if (!targetFolder) {
+      const picked = await bridge.chooseFolder();
+      if (!picked) {
+        setToast('Choose an output folder first.');
+        return;
+      }
+      targetFolder = picked;
     }
     setRunLock(true);
     setToast('');
     try {
       const orderedSelectedIds = state.groups.filter((g) => selected.has(g.id)).map((g) => g.id);
-      const fresh = await bridge.startDownload(orderedSelectedIds, state.settings.qty, state.settings.outputFolder);
+      const fresh = await bridge.startDownload(orderedSelectedIds, state.settings.qty, targetFolder);
       syncState(fresh);
       if (fresh.progress.message) setToast(fresh.progress.message);
     } catch (ex) {
@@ -374,7 +381,7 @@ export function App() {
             <button
               type="button"
               className="btn go"
-              disabled={isRunning || selected.size === 0 || !settings.outputFolder}
+              disabled={isRunning || selected.size === 0}
               onClick={() => void handleRunDownload()}
             >
               Download Latest Videos
@@ -573,7 +580,10 @@ export function App() {
                                 : main.platform === 'instagram'
                                   ? 'Instagram'
                                   : 'TikTok'}{' '}
-                              · {main.tab}
+                              · {main.tab} ·{' '}
+                              {main.customGroupNames && main.customGroupNames.length > 0
+                                ? main.customGroupNames.join(', ')
+                                : 'No Groups'}
                             </small>
                           </div>
                         </div>
@@ -653,18 +663,32 @@ export function App() {
                       {isExp && (
                         <div className="children">
                           {g.mode === 'all_sources' && (
-                            <div className="account">
-                              <input
-                                type="checkbox"
-                                aria-label={`Include ${displayName(main)} in group download`}
-                                checked={main.enabled !== false}
-                                onChange={async (e) => {
-                                  const fresh = await bridge.setSourceEnabled(main.id, e.target.checked);
-                                  syncState(fresh);
-                                }}
-                              />
-                              <small>Include main ({displayName(main)}) in group download</small>
-                            </div>
+                            <>
+                              <div className="account">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Include ${displayName(main)} in group download`}
+                                  checked={main.enabled !== false}
+                                  onChange={async (e) => {
+                                    const fresh = await bridge.setSourceEnabled(main.id, e.target.checked);
+                                    syncState(fresh);
+                                  }}
+                                />
+                                <small>Include main ({displayName(main)}) in group download</small>
+                              </div>
+                              <div className="account">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Fallback remaining slots to ${displayName(main)}`}
+                                  checked={Boolean(g.fallbackToFirst)}
+                                  onChange={async (e) => {
+                                    const fresh = await bridge.setGroupFallback(g.id, e.target.checked);
+                                    syncState(fresh);
+                                  }}
+                                />
+                                <small>If others have no new videos, fill remaining slots from first profile</small>
+                              </div>
+                            </>
                           )}
                           {subs.map((sub, idx) => {
                             const isHit =
@@ -697,7 +721,10 @@ export function App() {
                                         : sub.platform === 'instagram'
                                           ? 'Instagram'
                                           : 'TikTok'}{' '}
-                                      · {sub.tab}
+                                      · {sub.tab} ·{' '}
+                                      {sub.customGroupNames && sub.customGroupNames.length > 0
+                                        ? sub.customGroupNames.join(', ')
+                                        : 'No Groups'}
                                     </small>
                                   </div>
                                 </div>
@@ -837,109 +864,239 @@ export function App() {
         </>
       )}
 
-      {tab === 'Groups' && (
-        <div className="panel-card">
-          <div className="controls" style={{ marginTop: 0 }}>
-            <label className="count-wrap">
-              Videos per profile
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={settings.qty}
-                onChange={(e) => void handleQtyChange(e.target.value)}
-                disabled={isRunning}
-              />
-            </label>
-            <button
-              type="button"
-              className="btn go"
-              disabled={isRunning || selectedCustomGroups.size === 0 || !settings.outputFolder}
-              onClick={async () => {
-                if (!state || runLock || isRunning) return;
-                setRunLock(true);
-                setToast('');
-                try {
-                  const ids = state.customGroups.filter((cg) => selectedCustomGroups.has(cg.id)).map((cg) => cg.id);
-                  const fresh = await bridge.startCustomGroupDownload(ids, settings.qty, settings.outputFolder);
-                  syncState(fresh);
-                  if (fresh.progress.message) setToast(fresh.progress.message);
-                } catch (ex) {
-                  setToast(ex instanceof Error ? ex.message : 'Group download failed.');
-                } finally {
-                  setRunLock(false);
-                }
-              }}
-            >
-              Download Group Videos
-            </button>
-          </div>
+      {tab === 'Groups' && (() => {
+        const openedGroup = openCustomGroupId !== null
+          ? (state.customGroups ?? []).find((cg) => cg.id === openCustomGroupId) ?? null
+          : null;
 
-          <form
-            className="linkbar"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!customGroupNameDraft.trim()) {
-                setToast('Enter a group name.');
-                return;
-              }
-              const res = await bridge.createCustomGroup(customGroupNameDraft.trim());
-              syncState(res.state);
-              setSelectedCustomGroups((prev) => new Set(prev).add(res.customGroupId));
-              setEditingCustomGroupId(res.customGroupId);
-              setCustomGroupNameDraft('');
-              setToast('Group created. Select profiles to add.');
-            }}
-          >
-            <input
-              placeholder="Enter group name (e.g. Daily Reels)"
-              aria-label="Group name"
-              value={customGroupNameDraft}
-              onChange={(e) => setCustomGroupNameDraft(e.target.value)}
-            />
-            <button type="submit" className="btn add-pill">
-              + Create group
-            </button>
-          </form>
-
-          {(state.customGroups ?? []).length === 0 ? (
-            <div className="empty-state">
-              <h3>No groups created yet</h3>
-              <p>Create a named group above and add your saved profiles to it.</p>
-            </div>
-          ) : (
-            <>
-              <div className="selection">
+        if (openedGroup) {
+          return (
+            <div className="panel-card">
+              <div className="actions" style={{ marginTop: 0 }}>
+                <div className="line">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setOpenCustomGroupId(null)}
+                  >
+                    <UiIcon name="arrow-left" size={16} /> Back
+                  </button>
+                  <div>
+                    <h2 style={{ margin: 0 }}>{openedGroup.name}</h2>
+                    <small>
+                      Folder: {settings.outputFolder ? `${settings.outputFolder}/${openedGroup.name}` : 'Choose Output folder (top right)'}
+                    </small>
+                  </div>
+                </div>
                 <button
                   type="button"
-                  className="btn lite"
-                  onClick={() => setSelectedCustomGroups(new Set(state.customGroups.map((cg) => cg.id)))}
+                  className="btn"
+                  onClick={() => setEditingCustomGroupId(editingCustomGroupId === openedGroup.id ? null : openedGroup.id)}
                 >
-                  Select all
+                  {editingCustomGroupId === openedGroup.id ? 'Done' : '+ Add / Edit profiles'}
                 </button>
-                <button
-                  type="button"
-                  className="btn lite"
-                  onClick={() => setSelectedCustomGroups(new Set())}
-                >
-                  Deselect all
-                </button>
-                <strong>
-                  {selectedCustomGroups.size} of {state.customGroups.length} selected
-                </strong>
               </div>
 
-              {state.customGroups.map((cg) => {
-                const memberIds = new Set(cg.sources.map((s) => s.id));
-                const allSavedSources = groups.flatMap((g) => g.sources);
-                const isEditingMembers = editingCustomGroupId === cg.id;
-                return (
-                  <div className="group" key={cg.id}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(openedGroup.fallbackToFirst)}
+                  onChange={async (e) => {
+                    const fresh = await bridge.setCustomGroupFallback(openedGroup.id, e.target.checked);
+                    syncState(fresh);
+                  }}
+                />
+                <small>If others have no new videos, fill remaining slots from first profile</small>
+              </label>
+
+              {openedGroup.sources.length === 0 ? (
+                <div className="empty-state">
+                  <h3>No profiles in this group yet</h3>
+                  <p>Click + Add / Edit profiles above to add saved profiles.</p>
+                </div>
+              ) : (
+                <div className="children" style={{ marginLeft: 8 }}>
+                  {openedGroup.sources.map((s) => (
+                    <div className="account" key={s.id}>
+                      <div className="person">
+                        <PlatformBadge platform={s.platform} />
+                        <div>
+                          <b>{displayName(s)}</b>
+                          <small>
+                            @{s.handle} · {s.tab}
+                          </small>
+                        </div>
+                      </div>
+                      {s.lastStatus && <span className="state fresh">{s.lastStatus}</span>}
+                      {renderQtyStepper(s)}
+                      <button
+                        type="button"
+                        className="open-ext"
+                        title="Open in browser"
+                        aria-label={`Open ${displayName(s)} in browser`}
+                        onClick={() => void bridge.openExternal(s.canonicalUrl)}
+                      >
+                        <UiIcon name="external-link" size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {editingCustomGroupId === openedGroup.id && (
+                <div className="modal-inline">
+                  <h3>Select saved profiles for {openedGroup.name}</h3>
+                  {groups.flatMap((g) => g.sources).length === 0 ? (
+                    <small>No saved profiles yet. Add profiles in the Profiles tab first.</small>
+                  ) : (
+                    groups.flatMap((g) => g.sources).map((src) => {
+                      const memberIds = new Set(openedGroup.sources.map((s) => s.id));
+                      return (
+                        <label
+                          key={src.id}
+                          style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={memberIds.has(src.id)}
+                            onChange={async (e) => {
+                              const nextIds = new Set(memberIds);
+                              if (e.target.checked) nextIds.add(src.id);
+                              else nextIds.delete(src.id);
+                              const fresh = await bridge.setCustomGroupMembers(openedGroup.id, [...nextIds]);
+                              syncState(fresh);
+                            }}
+                          />
+                          <span>
+                            {displayName(src)} (@{src.handle} · {src.tab})
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        return (
+          <div className="panel-card">
+            <div className="controls" style={{ marginTop: 0 }}>
+              <label className="count-wrap">
+                Videos per profile
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={settings.qty}
+                  onChange={(e) => void handleQtyChange(e.target.value)}
+                  disabled={isRunning}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn go"
+                disabled={isRunning || selectedCustomGroups.size === 0}
+                onClick={async () => {
+                  if (!state || runLock || isRunning) return;
+                  let targetFolder = settings.outputFolder;
+                  if (!targetFolder) {
+                    const picked = await bridge.chooseFolder();
+                    if (!picked) {
+                      setToast('Choose an Output folder first.');
+                      return;
+                    }
+                    targetFolder = picked;
+                  }
+                  setRunLock(true);
+                  setToast('');
+                  try {
+                    const ids = state.customGroups.filter((cg) => selectedCustomGroups.has(cg.id)).map((cg) => cg.id);
+                    const fresh = await bridge.startCustomGroupDownload(ids, settings.qty, targetFolder);
+                    syncState(fresh);
+                    if (fresh.progress.message) setToast(fresh.progress.message);
+                  } catch (ex) {
+                    setToast(ex instanceof Error ? ex.message : 'Group download failed.');
+                  } finally {
+                    setRunLock(false);
+                  }
+                }}
+              >
+                Download Group Videos
+              </button>
+            </div>
+
+            <form
+              className="linkbar"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!customGroupNameDraft.trim()) {
+                  setToast('Enter a group name.');
+                  return;
+                }
+                const res = await bridge.createCustomGroup(customGroupNameDraft.trim());
+                syncState(res.state);
+                setSelectedCustomGroups((prev) => new Set(prev).add(res.customGroupId));
+                setEditingCustomGroupId(res.customGroupId);
+                setOpenCustomGroupId(res.customGroupId);
+                setCustomGroupNameDraft('');
+                setToast('Group created. Select profiles to add.');
+              }}
+            >
+              <input
+                placeholder="Enter group name (e.g. Daily Reels)"
+                aria-label="Group name"
+                value={customGroupNameDraft}
+                onChange={(e) => setCustomGroupNameDraft(e.target.value)}
+              />
+              <button type="submit" className="btn add-pill">
+                + Create group
+              </button>
+            </form>
+
+            {(state.customGroups ?? []).length === 0 ? (
+              <div className="empty-state">
+                <h3>No groups created yet</h3>
+                <p>Create a named group above and add your saved profiles to it.</p>
+              </div>
+            ) : (
+              <>
+                <div className="selection">
+                  <button
+                    type="button"
+                    className="btn lite"
+                    onClick={() => setSelectedCustomGroups(new Set(state.customGroups.map((cg) => cg.id)))}
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    className="btn lite"
+                    onClick={() => setSelectedCustomGroups(new Set())}
+                  >
+                    Deselect all
+                  </button>
+                  <small>Double-click a group to view its profiles</small>
+                  <strong>
+                    {selectedCustomGroups.size} of {state.customGroups.length} selected
+                  </strong>
+                </div>
+
+                {state.customGroups.map((cg) => (
+                  <div
+                    className="group"
+                    key={cg.id}
+                    onDoubleClick={() => setOpenCustomGroupId(cg.id)}
+                    style={{ cursor: 'pointer' }}
+                    title="Double-click to open group profiles"
+                  >
                     <div className="account">
                       <input
                         type="checkbox"
                         aria-label={`Select group ${cg.name}`}
                         checked={selectedCustomGroups.has(cg.id)}
+                        onClick={(e) => e.stopPropagation()}
                         onChange={(e) => {
                           setSelectedCustomGroups((prev) => {
                             const next = new Set(prev);
@@ -953,22 +1110,28 @@ export function App() {
                         <div>
                           <b>{cg.name}</b>
                           <small>
-                            {cg.sources.length} profile{cg.sources.length === 1 ? '' : 's'}
+                            {cg.sources.length} profile{cg.sources.length === 1 ? '' : 's'} ·{' '}
+                            {settings.outputFolder ? `${settings.outputFolder}/${cg.name}` : 'No output folder set'}
                           </small>
                         </div>
                       </div>
                       <button
                         type="button"
                         className="btn"
-                        onClick={() => setEditingCustomGroupId(isEditingMembers ? null : cg.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenCustomGroupId(cg.id);
+                          setEditingCustomGroupId(cg.id);
+                        }}
                       >
-                        {isEditingMembers ? 'Done' : '+ Add / Edit profiles'}
+                        + Add / Edit profiles
                       </button>
                       <button
                         type="button"
                         className="btn lite"
                         style={{ color: '#ff9c80' }}
-                        onClick={async () => {
+                        onClick={async (e) => {
+                          e.stopPropagation();
                           const fresh = await bridge.deleteCustomGroup(cg.id);
                           syncState(fresh);
                         }}
@@ -976,75 +1139,14 @@ export function App() {
                         Delete
                       </button>
                     </div>
-
                     {cg.lastSummary && <div className="summary-tag">{cg.lastSummary}</div>}
-
-                    {cg.sources.length > 0 && (
-                      <div className="children">
-                        {cg.sources.map((s) => (
-                          <div className="account" key={s.id}>
-                            <div className="person">
-                              <PlatformBadge platform={s.platform} />
-                              <div>
-                                <b>{displayName(s)}</b>
-                                <small>
-                                  @{s.handle} · {s.tab}
-                                </small>
-                              </div>
-                            </div>
-                            {s.lastStatus && <span className="state fresh">{s.lastStatus}</span>}
-                            {renderQtyStepper(s)}
-                            <button
-                              type="button"
-                              className="open-ext"
-                              title="Open in browser"
-                              aria-label={`Open ${displayName(s)} in browser`}
-                              onClick={() => void bridge.openExternal(s.canonicalUrl)}
-                            >
-                              <UiIcon name="external-link" size={14} />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {isEditingMembers && (
-                      <div className="modal-inline">
-                        <h3>Select saved profiles for {cg.name}</h3>
-                        {allSavedSources.length === 0 ? (
-                          <small>No saved profiles yet. Add profiles in the Profiles tab first.</small>
-                        ) : (
-                          allSavedSources.map((src) => (
-                            <label
-                              key={src.id}
-                              style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={memberIds.has(src.id)}
-                                onChange={async (e) => {
-                                  const nextIds = new Set(memberIds);
-                                  if (e.target.checked) nextIds.add(src.id);
-                                  else nextIds.delete(src.id);
-                                  const fresh = await bridge.setCustomGroupMembers(cg.id, [...nextIds]);
-                                  syncState(fresh);
-                                }}
-                              />
-                              <span>
-                                {displayName(src)} (@{src.handle} · {src.tab})
-                              </span>
-                            </label>
-                          ))
-                        )}
-                      </div>
-                    )}
                   </div>
-                );
-              })}
-            </>
-          )}
-        </div>
-      )}
+                ))}
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {tab === 'Single' && (
         <div className="panel-card">

@@ -12,6 +12,7 @@ export interface SourceAccount {
   nickname: string;
   enabled?: boolean;
   qty?: number;
+  customGroupNames?: string[];
   lastTitle?: string | null;
   lastStatus?: string | null;
   lastScannedAt?: string | null;
@@ -22,6 +23,7 @@ export interface ProfileGroup {
   id: number;
   mode?: 'latest_n' | 'all_sources';
   lastSummary?: string;
+  fallbackToFirst?: boolean;
   sources: SourceAccount[]; // index 0 = main, 1..n = subs
   error?: ErrorItem | null;
   contributingSubs?: string[];
@@ -91,6 +93,7 @@ export interface CustomGroup {
   id: number;
   name: string;
   lastSummary?: string;
+  fallbackToFirst?: boolean;
   sources: SourceAccount[];
 }
 

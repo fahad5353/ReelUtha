@@ -28,7 +28,8 @@ class Database:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at TEXT NOT NULL,
                 mode TEXT NOT NULL DEFAULT 'latest_n',
-                last_summary TEXT NOT NULL DEFAULT ''
+                last_summary TEXT NOT NULL DEFAULT '',
+                fallback_to_first INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS sources (
@@ -107,6 +108,7 @@ class Database:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
                 last_summary TEXT NOT NULL DEFAULT '',
+                fallback_to_first INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
 
@@ -124,6 +126,8 @@ class Database:
         for stmt in (
             "ALTER TABLE groups ADD COLUMN mode TEXT NOT NULL DEFAULT 'latest_n'",
             "ALTER TABLE groups ADD COLUMN last_summary TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE groups ADD COLUMN fallback_to_first INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE custom_groups ADD COLUMN fallback_to_first INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE sources ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
             "ALTER TABLE sources ADD COLUMN qty INTEGER NOT NULL DEFAULT 1",
         ):
@@ -270,6 +274,17 @@ class Database:
     def set_group_mode(self, group_id: int, mode: str) -> None:
         clean_mode = "all_sources" if mode == "all_sources" else "latest_n"
         self.conn.execute("UPDATE groups SET mode = ? WHERE id = ?", (clean_mode, group_id))
+        self.conn.commit()
+
+    def set_group_fallback(self, group_id: int, fallback: bool) -> None:
+        self.conn.execute("UPDATE groups SET fallback_to_first = ? WHERE id = ?", (1 if fallback else 0, group_id))
+        self.conn.commit()
+
+    def set_custom_group_fallback(self, custom_group_id: int, fallback: bool) -> None:
+        self.conn.execute(
+            "UPDATE custom_groups SET fallback_to_first = ? WHERE id = ?",
+            (1 if fallback else 0, custom_group_id),
+        )
         self.conn.commit()
 
     def set_source_enabled(self, source_id: int, enabled: bool) -> None:
@@ -452,7 +467,19 @@ class Database:
             "qty": qty,
         }
 
-        group_rows = self.conn.execute("SELECT id, mode, last_summary FROM groups ORDER BY id ASC").fetchall()
+        cg_member_rows = self.conn.execute(
+            """
+            SELECT m.source_id, cg.name
+            FROM custom_group_members m
+            INNER JOIN custom_groups cg ON cg.id = m.custom_group_id
+            ORDER BY cg.id ASC
+            """
+        ).fetchall()
+        source_group_names: dict[int, list[str]] = {}
+        for mr in cg_member_rows:
+            source_group_names.setdefault(mr["source_id"], []).append(mr["name"])
+
+        group_rows = self.conn.execute("SELECT id, mode, last_summary, fallback_to_first FROM groups ORDER BY id ASC").fetchall()
         error_rows = self.conn.execute("SELECT * FROM errors ORDER BY group_id ASC").fetchall()
         err_map = {
             r["group_id"]: {
@@ -487,6 +514,7 @@ class Database:
                     "nickname": r["nickname"],
                     "enabled": bool(r["enabled"]),
                     "qty": int(r["qty"]) if r["qty"] else 1,
+                    "customGroupNames": source_group_names.get(r["id"], []),
                     "lastTitle": r["last_title"],
                     "lastStatus": r["last_status"],
                     "lastScannedAt": r["last_scanned_at"],
@@ -504,6 +532,7 @@ class Database:
                     "id": gid,
                     "mode": gr["mode"] or "latest_n",
                     "lastSummary": gr["last_summary"] or "",
+                    "fallbackToFirst": bool(gr["fallback_to_first"]),
                     "sources": sources,
                     "error": err_map.get(gid),
                     "contributingSubs": contributing,
@@ -527,7 +556,7 @@ class Database:
             for r in hist_rows
         ]
 
-        cg_rows = self.conn.execute("SELECT id, name, last_summary FROM custom_groups ORDER BY id ASC").fetchall()
+        cg_rows = self.conn.execute("SELECT id, name, last_summary, fallback_to_first FROM custom_groups ORDER BY id ASC").fetchall()
         custom_groups = []
         for cg in cg_rows:
             m_rows = self.conn.execute(
@@ -544,6 +573,7 @@ class Database:
                     "id": cg["id"],
                     "name": cg["name"],
                     "lastSummary": cg["last_summary"] or "",
+                    "fallbackToFirst": bool(cg["fallback_to_first"]),
                     "sources": [
                         {
                             "id": r["id"],

@@ -182,6 +182,12 @@ def main() -> None:
                 elif method == "set_group_mode":
                     db.set_group_mode(int(params["groupId"]), params["mode"])
                     result = db.get_full_state(latest_progress)
+                elif method == "set_group_fallback":
+                    db.set_group_fallback(int(params["groupId"]), bool(params["fallbackToFirst"]))
+                    result = db.get_full_state(latest_progress)
+                elif method == "set_custom_group_fallback":
+                    db.set_custom_group_fallback(int(params["customGroupId"]), bool(params["fallbackToFirst"]))
+                    result = db.get_full_state(latest_progress)
                 elif method == "set_source_enabled":
                     db.set_source_enabled(int(params["sourceId"]), bool(params["enabled"]))
                     result = db.get_full_state(latest_progress)

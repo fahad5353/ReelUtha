@@ -22,6 +22,10 @@ const api = {
     ipcRenderer.invoke('reelutha:call', 'delete_group', { groupId }),
   setGroupMode: (groupId: number, mode: 'latest_n' | 'all_sources') =>
     ipcRenderer.invoke('reelutha:call', 'set_group_mode', { groupId, mode }),
+  setGroupFallback: (groupId: number, fallbackToFirst: boolean) =>
+    ipcRenderer.invoke('reelutha:call', 'set_group_fallback', { groupId, fallbackToFirst }),
+  setCustomGroupFallback: (customGroupId: number, fallbackToFirst: boolean) =>
+    ipcRenderer.invoke('reelutha:call', 'set_custom_group_fallback', { customGroupId, fallbackToFirst }),
   setSourceEnabled: (sourceId: number, enabled: boolean) =>
     ipcRenderer.invoke('reelutha:call', 'set_source_enabled', { sourceId, enabled }),
   setSourceQty: (sourceId: number, qty: number) =>

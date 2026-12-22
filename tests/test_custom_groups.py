@@ -74,12 +74,63 @@ class TestCustomGroups(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alpha 2.mp4")))
             self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip beta 1.mp4")))
 
+            # Verify customGroupNames populated on sources
+            alpha_src = st2["groups"][0]["sources"][0]
+            self.assertIn("Daily Reels", alpha_src["customGroupNames"])
+
             # Deleting custom group keeps saved profiles and history intact
             db.delete_custom_group(cid)
             st3 = db.get_full_state()
             self.assertEqual(len(st3["customGroups"]), 0)
             self.assertEqual(len(st3["groups"]), 2)
             self.assertEqual(len(st3["history"]), 3)
+            self.assertEqual(st3["groups"][0]["sources"][0]["customGroupNames"], [])
+            db.conn.close()
+
+    def test_fallback_to_first_fills_remaining_slots_from_first_source(self):
+        with tempfile.TemporaryDirectory() as td:
+            db = Database(os.path.join(td, "fb.db"))
+            out_dir = os.path.join(td, "out")
+            os.makedirs(out_dir, exist_ok=True)
+
+            db.add_main_profile("https://www.youtube.com/@first/videos", "youtube", "Videos", "first", "First")
+            db.add_main_profile("https://www.instagram.com/second/reels/", "instagram", "Reels", "second", "Second")
+            db.add_main_profile("https://www.tiktok.com/@third", "tiktok", "Posts", "third", "Third")
+            st = db.get_full_state()
+            src_ids = [g["sources"][0]["id"] for g in st["groups"]]
+
+            cid = db.create_custom_group("Fallback Pack")
+            db.set_custom_group_members(cid, src_ids)
+            db.set_custom_group_fallback(cid, True)
+
+            def fake_list(src, limit=25):
+                if src["handle"] == "first":
+                    return [
+                        MediaItem("youtube", f"f{i}", f"https://youtube.com/watch?v=f{i}", f"First {i}", 1700000010 - i, src["id"], src["position"], src["handle"], src["tab"])
+                        for i in range(1, 4)
+                    ]
+                # Other sources have 0 videos
+                return []
+
+            def fake_download(item, staging_dir, on_progress=None):
+                p = os.path.join(staging_dir, f"{item.media_id}.mp4")
+                with open(p, "wb") as f:
+                    f.write(item.media_id.encode("utf-8"))
+                return p, "mp4"
+
+            with patch("downloader.list_source_items", side_effect=fake_list), \
+                 patch("downloader.download_media_to_staging", side_effect=fake_download), \
+                 patch("downloader.verify_media_ffprobe", return_value=(True, "")):
+                # Force classify to treat all 3 on 'first' as new by pre-seeding last_scan_ts=1700000000
+                db.conn.execute("UPDATE sources SET last_scan_ts = 1700000000 WHERE handle = 'first'")
+                db.conn.commit()
+                runner = DownloadRunner(db, lambda *_: None)
+                res = runner.run_custom_groups([cid], qty=1, output_folder=out_dir)
+
+            self.assertEqual(res["completed"], 3)
+            st2 = db.get_full_state()
+            self.assertEqual(len(st2["history"]), 3)
+            self.assertTrue(all(h["sourceHandle"] == "first" for h in st2["history"]))
             db.conn.close()
 
 

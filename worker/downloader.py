@@ -131,6 +131,7 @@ class DownloadRunner:
                 fake_group = {
                     "id": -cid,
                     "mode": "all_sources",
+                    "fallbackToFirst": bool(cg.get("fallbackToFirst", False)),
                     "sources": [{**s, "enabled": True} for s in cg["sources"]],
                 }
                 self.emit_progress({
@@ -249,14 +250,70 @@ class DownloadRunner:
             s["id"]: max(1, int(s.get("qty") or qty))
             for s in sources
         }
+        fallback_to_first = bool(group.get("fallbackToFirst", False))
         if group_mode == "all_sources":
             candidates = []
-            for s_tuple in sources_items:
-                src_pos = s_tuple[0]
+            seen_cand: set[tuple[str, str]] = set()
+            first_src_id = sources[0]["id"] if sources else None
+            first_extra_new: list[MediaItem] = []
+
+            for idx, s_tuple in enumerate(sources_items):
+                src_pos, s_new, s_older = s_tuple
                 src_obj = next((s for s in sources if s["position"] == src_pos), None)
-                s_qty = source_qty_map.get(src_obj["id"], qty) if src_obj else qty
-                candidates.extend(select_group_candidates([s_tuple], qty=s_qty + 2, is_used_fn=is_used))
-            target_for_group = sum(source_qty_map.values())
+                sid_key = src_obj["id"] if src_obj else None
+                s_qty = source_qty_map.get(sid_key, qty) if sid_key else qty
+                unused_new = [x for x in sorted(s_new, key=lambda i: (i.publish_ts, i.media_id), reverse=True) if not is_used(x.platform, x.media_id) and (x.platform, x.media_id) not in seen_cand]
+
+                if fallback_to_first:
+                    take_new = unused_new[:s_qty]
+                    for x in take_new:
+                        seen_cand.add((x.platform, x.media_id))
+                    candidates.extend(take_new)
+                    if idx == 0:
+                        first_extra_new = unused_new[s_qty:]
+                else:
+                    picked = select_group_candidates([s_tuple], qty=s_qty + 2, is_used_fn=is_used)
+                    for x in picked:
+                        if (x.platform, x.media_id) not in seen_cand:
+                            seen_cand.add((x.platform, x.media_id))
+                            candidates.append(x)
+
+            if fallback_to_first:
+                # If other sources had fewer new videos than their quota, fill those slots from first source's extra new videos
+                taken_per_src: dict[int, int] = {}
+                for c in candidates:
+                    taken_per_src[c.source_id] = taken_per_src.get(c.source_id, 0) + 1
+
+                missing_new_slots = sum(
+                    max(0, source_qty_map.get(s["id"], qty) - taken_per_src.get(s["id"], 0))
+                    for s in sources[1:]
+                )
+                if missing_new_slots > 0 and first_extra_new and first_src_id is not None:
+                    extra_take = [x for x in first_extra_new if (x.platform, x.media_id) not in seen_cand][:missing_new_slots]
+                    for x in extra_take:
+                        seen_cand.add((x.platform, x.media_id))
+                        candidates.append(x)
+                    source_qty_map[first_src_id] = source_qty_map.get(first_src_id, qty) + len(extra_take)
+
+                # Fill any remaining slots per source from their own older videos
+                for s_tuple in sources_items:
+                    src_pos, _s_new, s_older = s_tuple
+                    src_obj = next((s for s in sources if s["position"] == src_pos), None)
+                    sid_key = src_obj["id"] if src_obj else None
+                    if sid_key is None:
+                        continue
+                    already = sum(1 for c in candidates if c.source_id == sid_key)
+                    need = max(0, source_qty_map.get(sid_key, qty) - already)
+                    if need > 0:
+                        for x in sorted(s_older, key=lambda i: (i.publish_ts, i.media_id), reverse=True):
+                            if need <= 0:
+                                break
+                            if not is_used(x.platform, x.media_id) and (x.platform, x.media_id) not in seen_cand:
+                                seen_cand.add((x.platform, x.media_id))
+                                candidates.append(x)
+                                need -= 1
+
+            target_for_group = sum(max(1, int(s.get("qty") or qty)) for s in sources)
         else:
             # Fetch enough candidates (qty + extra in case a download fails and we fall back to next candidate)
             candidates = select_group_candidates(sources_items, qty=qty + 4, is_used_fn=is_used)
@@ -264,6 +321,8 @@ class DownloadRunner:
 
         saved_count = 0
         saved_per_source: dict[int, int] = {}
+        saved_new_per_source: dict[int, int] = {}
+        saved_older_per_source: dict[int, int] = {}
         downloaded_notes: list[str] = []
         last_dl_error = ""
 
@@ -342,6 +401,10 @@ class DownloadRunner:
                     )
                     self.db.conn.commit()
                     saved_per_source[item.source_id] = saved_per_source.get(item.source_id, 0) + 1
+                    if item.is_new:
+                        saved_new_per_source[item.source_id] = saved_new_per_source.get(item.source_id, 0) + 1
+                    else:
+                        saved_older_per_source[item.source_id] = saved_older_per_source.get(item.source_id, 0) + 1
                     saved_count += 1
                 except OSError as os_err:
                     self.db.release_reservation(item.platform, item.media_id)
@@ -351,6 +414,29 @@ class DownloadRunner:
                 except Exception as ex:
                     self.db.release_reservation(item.platform, item.media_id)
                     last_dl_error = str(ex)
+
+        # Update per-source partial/breakdown status cleanly
+        for s in sources:
+            sid_s = s["id"]
+            s_target = source_qty_map.get(sid_s, qty)
+            s_got = saved_per_source.get(sid_s, 0)
+            s_new = saved_new_per_source.get(sid_s, 0)
+            s_old = saved_older_per_source.get(sid_s, 0)
+            if s_got > 0:
+                parts = []
+                if s_new:
+                    parts.append(f"{s_new} new" if s_target > 1 else "Latest new")
+                if s_old:
+                    parts.append(f"{s_old} older" if s_target > 1 else "Recent older")
+                detail = ", ".join(parts)
+                if s_got < s_target:
+                    badge = f"{s_got} of {s_target} ({detail} · rest unavailable)"
+                elif s_target > 1:
+                    badge = f"{s_got} of {s_target} ({detail})"
+                else:
+                    badge = detail
+                self.db.conn.execute("UPDATE sources SET last_status = ? WHERE id = ?", (badge, sid_s))
+        self.db.conn.commit()
 
         if downloaded_notes:
             summary = downloaded_notes[0] if len(downloaded_notes) == 1 else f"Saved {saved_count} ({downloaded_notes[0]} +{len(downloaded_notes) - 1})"

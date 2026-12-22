@@ -36,6 +36,8 @@ export interface ReelUthaBridge {
   ) => Promise<AppState>;
   deleteGroup: (groupId: number) => Promise<AppState>;
   setGroupMode: (groupId: number, mode: 'latest_n' | 'all_sources') => Promise<AppState>;
+  setGroupFallback: (groupId: number, fallbackToFirst: boolean) => Promise<AppState>;
+  setCustomGroupFallback: (customGroupId: number, fallbackToFirst: boolean) => Promise<AppState>;
   setSourceEnabled: (sourceId: number, enabled: boolean) => Promise<AppState>;
   setSourceQty: (sourceId: number, qty: number) => Promise<AppState>;
   mergeGroups: (groupIds: number[]) => Promise<{ state: AppState; groupId: number }>;
