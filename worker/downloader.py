@@ -15,6 +15,7 @@ from selection import MediaItem, classify_source_items, select_group_candidates
 from storage import (
     atomic_move_to_final,
     build_final_path,
+    clean_old_videos_in_dir,
     compute_sha256,
     verify_media_ffprobe,
 )
@@ -371,6 +372,7 @@ class DownloadRunner:
         saved_new_per_source: dict[int, int] = {}
         saved_older_per_source: dict[int, int] = {}
         downloaded_notes: list[str] = []
+        cleaned_dirs: set[str] = set()
         last_dl_error = ""
 
         with tempfile.TemporaryDirectory(prefix="reelutha_") as staging_dir:
@@ -439,6 +441,10 @@ class DownloadRunner:
                         ext=ext,
                         subfolder_name=profile_subfolder,
                     )
+                    dir_key = str(final_path.parent)
+                    if dir_key not in cleaned_dirs:
+                        clean_old_videos_in_dir(final_path.parent)
+                        cleaned_dirs.add(dir_key)
                     atomic_move_to_final(staging_file, final_path)
 
                     self.db.record_download(

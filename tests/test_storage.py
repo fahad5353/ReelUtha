@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "worker")))
 
 from db import Database
-from storage import atomic_move_to_final, build_final_path, compute_sha256, sanitize_filename
+from storage import atomic_move_to_final, build_final_path, clean_old_videos_in_dir, compute_sha256, sanitize_filename
 
 
 class TestStorageAndDb(unittest.TestCase):
@@ -68,6 +68,18 @@ class TestStorageAndDb(unittest.TestCase):
             self.assertEqual(len(st["history"]), 0)
             self.assertEqual(len(st["errors"]), 0)
             db.conn.close()
+
+    def test_clean_old_videos_in_dir(self):
+        with tempfile.TemporaryDirectory() as td:
+            from pathlib import Path
+            p_dir = Path(td)
+            old_mp4 = p_dir / "old_video.mp4"
+            keep_txt = p_dir / "notes.txt"
+            old_mp4.write_bytes(b"old")
+            keep_txt.write_text("keep")
+            clean_old_videos_in_dir(p_dir)
+            self.assertFalse(old_mp4.exists())
+            self.assertTrue(keep_txt.exists())
 
 
 if __name__ == "__main__":

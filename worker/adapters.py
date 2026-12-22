@@ -26,12 +26,12 @@ def _parse_yt_timestamp(entry: dict) -> Optional[int]:
     return None
 
 
-def _apply_cookie_opts(opts: dict, cookies_file: str = "", cookies_browser: str = "") -> None:
+def _apply_cookie_opts(opts: dict, cookies_file: str = "", cookies_browser: str = "", platform: str = "youtube") -> None:
     import os
 
     if cookies_browser in ("chrome", "edge", "firefox", "brave"):
         opts["cookiesfrombrowser"] = (cookies_browser,)
-    elif cookies_file and os.path.isfile(cookies_file):
+    elif platform == "youtube" and cookies_file and os.path.isfile(cookies_file):
         opts["cookiefile"] = cookies_file
 
 
@@ -55,7 +55,7 @@ def list_youtube_source(
         "playlistend": limit,
         "ignoreerrors": True,
     }
-    _apply_cookie_opts(opts, cookies_file, cookies_browser)
+    _apply_cookie_opts(opts, cookies_file, cookies_browser, platform="youtube")
 
     info = None
     last_ex: Exception | None = None
@@ -191,7 +191,7 @@ def list_tiktok_source(
         "playlistend": limit,
         "ignoreerrors": True,
     }
-    _apply_cookie_opts(opts, cookies_file, cookies_browser)
+    _apply_cookie_opts(opts, cookies_file, cookies_browser, platform="youtube")
 
     info = None
     last_ex: Exception | None = None
@@ -325,14 +325,22 @@ def download_media_to_staging(
 
     fmt = QUALITY_FORMATS.get(quality, QUALITY_FORMATS["best"])
     out_tmpl = os.path.join(staging_dir, f"{item.platform}_{item.media_id}.%(ext)s")
-    client_profiles = [["android_vr", "ios"], ["tv_embedded", "web"], ["default"]] if item.platform == "youtube" else [None]
+    has_cookies = bool(cookies_browser or (cookies_file and os.path.isfile(cookies_file)))
+    if item.platform == "youtube":
+        client_profiles = (
+            [(["web", "mweb"], fmt), (["tv_embedded"], fmt), (None, "bestvideo+bestaudio/best")]
+            if has_cookies
+            else [(["android_vr", "ios"], fmt), (["tv_embedded", "web"], fmt), (None, "bestvideo+bestaudio/best")]
+        )
+    else:
+        client_profiles = [(None, fmt)]
 
     last_err: Exception | None = None
-    for clients in client_profiles:
+    for clients, cur_fmt in client_profiles:
         opts: dict = {
             "quiet": True,
             "no_warnings": True,
-            "format": fmt,
+            "format": cur_fmt,
             "merge_output_format": "mp4",
             "outtmpl": out_tmpl,
             "retries": 2,
@@ -342,7 +350,13 @@ def download_media_to_staging(
         }
         if clients is not None:
             opts["extractor_args"] = {"youtube": {"player_client": clients}}
-        _apply_cookie_opts(opts, cookies_file, cookies_browser)
+        if item.platform == "tiktok":
+            try:
+                from yt_dlp.networking.impersonate import ImpersonateTarget
+                opts["impersonate"] = ImpersonateTarget.from_str("chrome")
+            except Exception:
+                pass
+        _apply_cookie_opts(opts, cookies_file, cookies_browser, platform=item.platform)
 
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
@@ -359,7 +373,9 @@ def download_media_to_staging(
         except Exception as yt_err:
             last_err = yt_err
             err_msg = str(yt_err).lower()
-            if item.platform == "youtube" and ("403" in err_msg or "forbidden" in err_msg or "sign in" in err_msg):
+            if item.platform == "youtube" and any(
+                tok in err_msg for tok in ("403", "forbidden", "sign in", "requested format", "not available")
+            ):
                 continue
             if item.platform == "instagram":
                 L = instaloader.Instaloader(quiet=True)

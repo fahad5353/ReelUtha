@@ -126,6 +126,23 @@ def build_single_final_path(
     return candidate
 
 
+VIDEO_EXTENSIONS = {".mp4", ".mkv", ".webm", ".mov", ".m4v"}
+
+
+def clean_old_videos_in_dir(target_dir: Path) -> None:
+    """
+    Remove previously downloaded video files in `target_dir` before placing new videos.
+    """
+    if not target_dir.exists() or not target_dir.is_dir():
+        return
+    for entry in target_dir.iterdir():
+        if entry.is_file() and entry.suffix.lower() in VIDEO_EXTENSIONS:
+            try:
+                entry.unlink()
+            except OSError:
+                pass
+
+
 def atomic_move_to_final(staging_path: str, final_path: Path) -> None:
     final_path.parent.mkdir(parents=True, exist_ok=True)
     # If same drive, os.replace is atomic; across drives shutil.move + temp name on target dir
