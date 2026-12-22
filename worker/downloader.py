@@ -114,9 +114,15 @@ class DownloadRunner:
         total_target: int,
     ) -> int:
         gid = group["id"]
-        sources = group["sources"]
+        group_mode = group.get("mode", "latest_n")
+        all_sources = group["sources"]
+        sources = [s for s in all_sources if s.get("enabled", True)] if group_mode == "all_sources" else all_sources
         sources_items: list[tuple[int, list[MediaItem], list[MediaItem]]] = []
         scan_error: tuple[str, str, str, str] | None = None
+
+        if not sources:
+            self.db.set_group_error(gid, group_display, all_sources[0]["handle"], all_sources[0]["tab"], "No profiles selected in this group.", "empty")
+            return 0
 
         for src in sources:
             if self.stop_event.is_set():
@@ -177,15 +183,27 @@ class DownloadRunner:
         def is_used(platform: str, media_id: str) -> bool:
             return self.db.is_downloaded(platform, media_id)
 
-        # Fetch enough candidates (qty + extra in case a download fails and we fall back to next candidate)
-        candidates = select_group_candidates(sources_items, qty=qty + 4, is_used_fn=is_used)
+        if group_mode == "all_sources":
+            candidates = []
+            for s_tuple in sources_items:
+                candidates.extend(select_group_candidates([s_tuple], qty=qty + 2, is_used_fn=is_used))
+            target_for_group = qty * len(sources)
+        else:
+            # Fetch enough candidates (qty + extra in case a download fails and we fall back to next candidate)
+            candidates = select_group_candidates(sources_items, qty=qty + 4, is_used_fn=is_used)
+            target_for_group = qty
+
         saved_count = 0
+        saved_per_source: dict[int, int] = {}
+        downloaded_notes: list[str] = []
         last_dl_error = ""
 
         with tempfile.TemporaryDirectory(prefix="reelutha_") as staging_dir:
             for item in candidates:
-                if saved_count >= qty or self.stop_event.is_set():
+                if saved_count >= target_for_group or self.stop_event.is_set():
                     break
+                if group_mode == "all_sources" and saved_per_source.get(item.source_id, 0) >= qty:
+                    continue
                 if not self.db.reserve_media(item.platform, item.media_id):
                     continue
                 try:
@@ -246,11 +264,15 @@ class DownloadRunner:
                         "DELETE FROM pending_items WHERE source_id = ? AND platform = ? AND media_id = ?",
                         (item.source_id, item.platform, item.media_id),
                     )
+                    status_label = "Latest new" if item.is_new else "Recent older"
+                    src_label = f"@{item.source_handle}" if item.source_position == 0 else f"Sub {item.source_position} (@{item.source_handle})"
+                    downloaded_notes.append(f"{status_label} · From {src_label}")
                     self.db.conn.execute(
                         "UPDATE sources SET last_title = ?, last_status = ? WHERE id = ?",
-                        (item.title[:100], "● New video" if item.is_new else "Older · Unused", item.source_id),
+                        (item.title[:100], status_label, item.source_id),
                     )
                     self.db.conn.commit()
+                    saved_per_source[item.source_id] = saved_per_source.get(item.source_id, 0) + 1
                     saved_count += 1
                 except OSError as os_err:
                     self.db.release_reservation(item.platform, item.media_id)
@@ -261,11 +283,16 @@ class DownloadRunner:
                     self.db.release_reservation(item.platform, item.media_id)
                     last_dl_error = str(ex)
 
+        if downloaded_notes:
+            summary = downloaded_notes[0] if len(downloaded_notes) == 1 else f"Saved {saved_count} ({downloaded_notes[0]} +{len(downloaded_notes) - 1})"
+            self.db.conn.execute("UPDATE groups SET last_summary = ? WHERE id = ?", (summary, gid))
+            self.db.conn.commit()
+
         # Update group errors cleanly
-        if saved_count >= qty:
+        if saved_count >= target_for_group:
             self.db.clear_group_error(gid)
-        elif 0 < saved_count < qty:
-            reason = f"Only {saved_count} of {qty} videos available"
+        elif 0 < saved_count < target_for_group:
+            reason = f"Only {saved_count} of {target_for_group} videos available"
             if scan_error is not None:
                 reason = f"{reason} ({scan_error[2]})"
             self.db.set_group_error(

@@ -72,7 +72,7 @@ export function UiIcon({
   name,
   size = 17,
 }: {
-  name: 'download' | 'folder' | 'chevron-down' | 'chevron-up' | 'ellipsis' | 'stop';
+  name: 'download' | 'folder' | 'chevron-down' | 'chevron-up' | 'ellipsis' | 'stop' | 'external-link';
   size?: number;
 }) {
   const paths: Record<string, string> = {
@@ -82,6 +82,7 @@ export function UiIcon({
     'chevron-up': 'M6 15l6-6 6 6',
     ellipsis: 'M4 12h.5M12 12h.5M20 12h.5',
     stop: 'M6 6h12v12H6z',
+    'external-link': 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3',
   };
 
   return (

@@ -10,6 +10,7 @@ export interface SourceAccount {
   handle: string;
   canonicalUrl: string;
   nickname: string;
+  enabled?: boolean;
   lastTitle?: string | null;
   lastStatus?: string | null;
   lastScannedAt?: string | null;
@@ -18,6 +19,8 @@ export interface SourceAccount {
 
 export interface ProfileGroup {
   id: number;
+  mode?: 'latest_n' | 'all_sources';
+  lastSummary?: string;
   sources: SourceAccount[]; // index 0 = main, 1..n = subs
   error?: ErrorItem | null;
   contributingSubs?: string[];

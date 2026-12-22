@@ -26,7 +26,9 @@ class Database:
 
             CREATE TABLE IF NOT EXISTS groups (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                mode TEXT NOT NULL DEFAULT 'latest_n',
+                last_summary TEXT NOT NULL DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS sources (
@@ -38,6 +40,7 @@ class Database:
                 handle TEXT NOT NULL,
                 canonical_url TEXT NOT NULL,
                 nickname TEXT NOT NULL DEFAULT '',
+                enabled INTEGER NOT NULL DEFAULT 1,
                 last_title TEXT,
                 last_status TEXT,
                 last_scanned_at TEXT,
@@ -101,6 +104,17 @@ class Database:
             """
         )
         self.conn.commit()
+        # Safe migrations for existing databases
+        for stmt in (
+            "ALTER TABLE groups ADD COLUMN mode TEXT NOT NULL DEFAULT 'latest_n'",
+            "ALTER TABLE groups ADD COLUMN last_summary TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE sources ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
+        ):
+            try:
+                self.conn.execute(stmt)
+                self.conn.commit()
+            except sqlite3.OperationalError:
+                pass
 
     def seed_fixture_if_empty(self) -> None:
         count = self.conn.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
@@ -236,6 +250,46 @@ class Database:
         self.conn.execute("DELETE FROM errors WHERE group_id = ?", (group_id,))
         self.conn.commit()
 
+    def set_group_mode(self, group_id: int, mode: str) -> None:
+        clean_mode = "all_sources" if mode == "all_sources" else "latest_n"
+        self.conn.execute("UPDATE groups SET mode = ? WHERE id = ?", (clean_mode, group_id))
+        self.conn.commit()
+
+    def set_source_enabled(self, source_id: int, enabled: bool) -> None:
+        self.conn.execute("UPDATE sources SET enabled = ? WHERE id = ?", (1 if enabled else 0, source_id))
+        self.conn.commit()
+
+    def merge_groups_into_pack(self, group_ids: list[int]) -> int:
+        if len(group_ids) < 2:
+            raise ValueError("Select at least 2 profiles to form a group.")
+        target_id = int(group_ids[0])
+        existing_rows = self.conn.execute(
+            "SELECT id FROM sources WHERE group_id = ? ORDER BY position ASC",
+            (target_id,),
+        ).fetchall()
+        next_pos = len(existing_rows)
+
+        for gid in group_ids[1:]:
+            gid_int = int(gid)
+            if gid_int == target_id:
+                continue
+            other_rows = self.conn.execute(
+                "SELECT id FROM sources WHERE group_id = ? ORDER BY position ASC",
+                (gid_int,),
+            ).fetchall()
+            for r in other_rows:
+                self.conn.execute(
+                    "UPDATE sources SET group_id = ?, position = ?, enabled = 1 WHERE id = ?",
+                    (target_id, next_pos, r["id"]),
+                )
+                next_pos += 1
+            self.conn.execute("DELETE FROM groups WHERE id = ?", (gid_int,))
+            self.conn.execute("DELETE FROM errors WHERE group_id = ?", (gid_int,))
+
+        self.conn.execute("UPDATE groups SET mode = 'all_sources' WHERE id = ?", (target_id,))
+        self.conn.commit()
+        return target_id
+
     def reserve_media(self, platform: str, media_id: str) -> bool:
         try:
             already = self.conn.execute(
@@ -347,7 +401,7 @@ class Database:
             "qty": qty,
         }
 
-        group_rows = self.conn.execute("SELECT id FROM groups ORDER BY id ASC").fetchall()
+        group_rows = self.conn.execute("SELECT id, mode, last_summary FROM groups ORDER BY id ASC").fetchall()
         error_rows = self.conn.execute("SELECT * FROM errors ORDER BY group_id ASC").fetchall()
         err_map = {
             r["group_id"]: {
@@ -380,6 +434,7 @@ class Database:
                     "handle": r["handle"],
                     "canonicalUrl": r["canonical_url"],
                     "nickname": r["nickname"],
+                    "enabled": bool(r["enabled"]),
                     "lastTitle": r["last_title"],
                     "lastStatus": r["last_status"],
                     "lastScannedAt": r["last_scanned_at"],
@@ -395,6 +450,8 @@ class Database:
             groups.append(
                 {
                     "id": gid,
+                    "mode": gr["mode"] or "latest_n",
+                    "lastSummary": gr["last_summary"] or "",
                     "sources": sources,
                     "error": err_map.get(gid),
                     "contributingSubs": contributing,

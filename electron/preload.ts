@@ -20,6 +20,12 @@ const api = {
     ipcRenderer.invoke('reelutha:call', 'delete_main_profile', { groupId, ...(options as object) }),
   deleteGroup: (groupId: number) =>
     ipcRenderer.invoke('reelutha:call', 'delete_group', { groupId }),
+  setGroupMode: (groupId: number, mode: 'latest_n' | 'all_sources') =>
+    ipcRenderer.invoke('reelutha:call', 'set_group_mode', { groupId, mode }),
+  setSourceEnabled: (sourceId: number, enabled: boolean) =>
+    ipcRenderer.invoke('reelutha:call', 'set_source_enabled', { sourceId, enabled }),
+  mergeGroups: (groupIds: number[]) =>
+    ipcRenderer.invoke('reelutha:call', 'merge_groups', { groupIds }),
   startDownload: (groupIds: number[], qty: number, outputFolder: string) =>
     ipcRenderer.invoke('reelutha:call', 'start_download', { groupIds, qty, outputFolder }),
   retryGroup: (groupId: number, qty: number, outputFolder: string) =>
@@ -30,6 +36,7 @@ const api = {
   downloadSingleVideo: (payload: unknown) =>
     ipcRenderer.invoke('reelutha:call', 'download_single_video', payload),
   openFolder: (filePath: string) => ipcRenderer.invoke('reelutha:open-folder', filePath),
+  openExternal: (url: string) => ipcRenderer.invoke('reelutha:open-external', url),
   onProgress: (cb: (progress: unknown) => void) => {
     const handler = (_evt: Electron.IpcRendererEvent, data: unknown) => cb(data);
     ipcRenderer.on('reelutha:progress', handler);

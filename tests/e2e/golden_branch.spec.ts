@@ -26,6 +26,7 @@ test('Phase 2 & 3: Golden Branch UI, anchored menu, and SQLite profile persisten
   await page.getByRole('button', { name: 'Videos', exact: true }).click();
   await expect(page.getByText('@Google').first()).toBeVisible();
   await expect(page.getByText('1 of 1 selected')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open @Google in browser' })).toHaveAttribute('title', 'Open in browser');
 
   // 3. Add 4 sub-profiles to verify no fixed limit + golden branch order
   for (const subUrl of [

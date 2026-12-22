@@ -35,12 +35,16 @@ export interface ReelUthaBridge {
     options: { promoteSourceId?: number; replacement?: AddSourceInput; deleteGroup?: boolean }
   ) => Promise<AppState>;
   deleteGroup: (groupId: number) => Promise<AppState>;
+  setGroupMode: (groupId: number, mode: 'latest_n' | 'all_sources') => Promise<AppState>;
+  setSourceEnabled: (sourceId: number, enabled: boolean) => Promise<AppState>;
+  mergeGroups: (groupIds: number[]) => Promise<{ state: AppState; groupId: number }>;
   startDownload: (groupIds: number[], qty: number, outputFolder: string) => Promise<AppState>;
   retryGroup: (groupId: number, qty: number, outputFolder: string) => Promise<AppState>;
   stopDownload: () => Promise<void>;
   inspectSingleVideo: (url: string) => Promise<SingleVideoInfo>;
   downloadSingleVideo: (payload: DownloadSingleInput) => Promise<{ state: AppState; filePath: string }>;
   openFolder: (filePath: string) => Promise<void>;
+  openExternal: (url: string) => Promise<void>;
   onProgress: (cb: (progress: DownloadProgress) => void) => () => void;
 }
 

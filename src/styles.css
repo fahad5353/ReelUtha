@@ -484,6 +484,37 @@ small {
   margin-left: 33px;
 }
 
+.mode-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold);
+  background: #54351f;
+  border: 1px solid #a36b37;
+  border-radius: 99px;
+  padding: 1px 8px;
+  margin-left: 6px;
+}
+
+.summary-tag {
+  color: var(--gold);
+  font-size: 12px;
+  margin-left: 33px;
+  margin-top: 2px;
+}
+
+.open-ext {
+  border: 0;
+  padding: 5px;
+  color: var(--mut);
+  border-radius: 8px;
+}
+
+.open-ext:hover {
+  color: var(--gold);
+  background: #493329;
+}
+
 .panel-card {
   background: var(--tile);
   border: 1px solid var(--edge);

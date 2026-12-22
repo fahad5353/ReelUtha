@@ -463,6 +463,20 @@ export function App() {
                 >
                   Deselect all
                 </button>
+                {selected.size >= 2 && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={async () => {
+                      const orderedIds = groups.filter((g) => selected.has(g.id)).map((g) => g.id);
+                      const res = await bridge.mergeGroups(orderedIds);
+                      syncState(res.state, res.groupId);
+                      setToast('Created group in All-sources mode.');
+                    }}
+                  >
+                    Group selected
+                  </button>
+                )}
                 <strong>
                   {selected.size} of {groups.length} selected
                 </strong>
@@ -494,7 +508,10 @@ export function App() {
                         <div className="person">
                           <PlatformBadge platform={main.platform} />
                           <div>
-                            <b>{displayName(main)}</b>
+                            <b>
+                              {displayName(main)}
+                              {g.mode === 'all_sources' && <span className="mode-tag">All sources</span>}
+                            </b>
                             <small>
                               {main.nickname ? `@${main.handle} · ` : ''}
                               {main.platform === 'youtube'
@@ -512,7 +529,9 @@ export function App() {
                           className={`state ${
                             (isRunning && progress.groupId === g.id) ||
                             main.lastStatus?.includes('New') ||
-                            main.lastStatus?.includes('Older')
+                            main.lastStatus?.includes('Latest') ||
+                            main.lastStatus?.includes('Older') ||
+                            main.lastStatus?.includes('Recent')
                               ? 'fresh'
                               : ''
                           }`}
@@ -539,6 +558,16 @@ export function App() {
 
                         <button
                           type="button"
+                          className="open-ext"
+                          title="Open in browser"
+                          aria-label={`Open ${displayName(main)} in browser`}
+                          onClick={() => void bridge.openExternal(main.canonicalUrl)}
+                        >
+                          <UiIcon name="external-link" size={14} />
+                        </button>
+
+                        <button
+                          type="button"
                           className="btn lite"
                           aria-label={`Manage ${displayName(main)}`}
                           aria-expanded={menuTarget?.source.id === main.id}
@@ -555,6 +584,8 @@ export function App() {
                         </button>
                       </div>
 
+                      {g.lastSummary && <div className="summary-tag">{g.lastSummary}</div>}
+
                       {!isExp && g.contributingSubs && g.contributingSubs.length > 0 && (
                         <div className="from-sub">
                           From {g.contributingSubs.map((h) => `@${h}`).join(', ')}
@@ -565,10 +596,39 @@ export function App() {
 
                       {isExp && (
                         <div className="children">
+                          {g.mode === 'all_sources' && (
+                            <div className="account">
+                              <input
+                                type="checkbox"
+                                aria-label={`Include ${displayName(main)} in group download`}
+                                checked={main.enabled !== false}
+                                onChange={async (e) => {
+                                  const fresh = await bridge.setSourceEnabled(main.id, e.target.checked);
+                                  syncState(fresh);
+                                }}
+                              />
+                              <small>Include main ({displayName(main)}) in group download</small>
+                            </div>
+                          )}
                           {subs.map((sub, idx) => {
-                            const isHit = sub.lastStatus?.includes('New') || sub.lastStatus?.includes('Older');
+                            const isHit =
+                              sub.lastStatus?.includes('New') ||
+                              sub.lastStatus?.includes('Latest') ||
+                              sub.lastStatus?.includes('Older') ||
+                              sub.lastStatus?.includes('Recent');
                             return (
                               <div className={`account ${isHit ? 'hit' : ''}`} key={sub.id}>
+                                {g.mode === 'all_sources' && (
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Include ${displayName(sub)} in group download`}
+                                    checked={sub.enabled !== false}
+                                    onChange={async (e) => {
+                                      const fresh = await bridge.setSourceEnabled(sub.id, e.target.checked);
+                                      syncState(fresh);
+                                    }}
+                                  />
+                                )}
                                 <span className="rank">{idx + 1}</span>
                                 <div className="person">
                                   <PlatformBadge platform={sub.platform} />
@@ -589,6 +649,15 @@ export function App() {
                                 <span className={`state ${isHit ? 'fresh' : ''}`}>
                                   {sub.lastStatus || 'Ready'}
                                 </span>
+                                <button
+                                  type="button"
+                                  className="open-ext"
+                                  title="Open in browser"
+                                  aria-label={`Open ${displayName(sub)} in browser`}
+                                  onClick={() => void bridge.openExternal(sub.canonicalUrl)}
+                                >
+                                  <UiIcon name="external-link" size={14} />
+                                </button>
                                 <button
                                   type="button"
                                   className="btn lite"
@@ -911,6 +980,10 @@ export function App() {
           }}
           onDeleteGroup={async (groupId) => {
             const fresh = await bridge.deleteGroup(groupId);
+            syncState(fresh);
+          }}
+          onSetGroupMode={async (groupId, mode) => {
+            const fresh = await bridge.setGroupMode(groupId, mode);
             syncState(fresh);
           }}
         />

@@ -179,6 +179,15 @@ def main() -> None:
                 elif method == "delete_group":
                     db.delete_group(int(params["groupId"]))
                     result = db.get_full_state(latest_progress)
+                elif method == "set_group_mode":
+                    db.set_group_mode(int(params["groupId"]), params["mode"])
+                    result = db.get_full_state(latest_progress)
+                elif method == "set_source_enabled":
+                    db.set_source_enabled(int(params["sourceId"]), bool(params["enabled"]))
+                    result = db.get_full_state(latest_progress)
+                elif method == "merge_groups":
+                    target_id = db.merge_groups_into_pack([int(x) for x in params["groupIds"]])
+                    result = {"state": db.get_full_state(latest_progress), "groupId": target_id}
                 elif method == "stop_download":
                     runner.request_stop()
                     result = {"ok": True}

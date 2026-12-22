@@ -27,6 +27,7 @@ interface AnchoredMenuProps {
     }
   ) => Promise<void>;
   onDeleteGroup: (groupId: number) => Promise<void>;
+  onSetGroupMode: (groupId: number, mode: 'latest_n' | 'all_sources') => Promise<void>;
 }
 
 export function AnchoredMenu({
@@ -41,6 +42,7 @@ export function AnchoredMenu({
   onDeleteSub,
   onDeleteMain,
   onDeleteGroup,
+  onSetGroupMode,
 }: AnchoredMenuProps) {
   const popRef = useRef<HTMLDivElement>(null);
   const isMain = sourceIndex === 0;
@@ -258,6 +260,17 @@ export function AnchoredMenu({
             </>
           ) : (
             <>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={async () => {
+                  const nextMode = group.mode === 'all_sources' ? 'latest_n' : 'all_sources';
+                  await onSetGroupMode(group.id, nextMode);
+                  onClose(true);
+                }}
+              >
+                {group.mode === 'all_sources' ? 'Switch to Backup mode' : 'Switch to All-sources mode'}
+              </button>
               <button
                 type="button"
                 className="menu-item"

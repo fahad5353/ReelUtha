@@ -147,6 +147,11 @@ app.whenReady().then(() => {
     }
   });
 
+  ipcMain.handle('reelutha:open-external', async (_evt, rawUrl: string) => {
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
+    await shell.openExternal(rawUrl);
+  });
+
   createWindow();
 
   app.on('activate', () => {
