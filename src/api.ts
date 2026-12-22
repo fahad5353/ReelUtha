@@ -23,6 +23,8 @@ export interface ReelUthaBridge {
   getState: () => Promise<AppState>;
   chooseFolder: () => Promise<string | null>;
   chooseSingleFolder: () => Promise<string | null>;
+  chooseCookiesFile: () => Promise<string | null>;
+  clearCookiesFile: () => Promise<AppState>;
   setQty: (qty: number) => Promise<AppState>;
   setDownloadQuality: (quality: string) => Promise<AppState>;
   addMainProfile: (input: AddSourceInput) => Promise<AppState>;

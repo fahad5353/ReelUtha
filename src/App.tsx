@@ -1306,10 +1306,42 @@ export function App() {
       {tab === 'Errors' && (
         <div className="panel-card">
           <div className="actions" style={{ marginTop: 0 }}>
-            <h2 style={{ margin: 0 }}>Profiles to update</h2>
-            {errors.length > 0 && errors[0].occurredAt && (
-              <small>Errors from run at: {errors[0].occurredAt}</small>
-            )}
+            <div>
+              <h2 style={{ margin: 0 }}>Profiles to update</h2>
+              {errors.length > 0 && errors[0].occurredAt && (
+                <small>Errors from run at: {errors[0].occurredAt}</small>
+              )}
+            </div>
+            <div className="line">
+              <button
+                type="button"
+                className="btn"
+                title="Load exported cookies.txt if YouTube asks to confirm you're not a bot"
+                onClick={async () => {
+                  const picked = await bridge.chooseCookiesFile();
+                  if (picked) {
+                    const fresh = await bridge.getState();
+                    syncState(fresh);
+                    setToast(`Cookies file loaded: ${picked}`);
+                  }
+                }}
+              >
+                {settings.cookiesFile ? 'Cookies: Loaded' : 'Load cookies.txt'}
+              </button>
+              {settings.cookiesFile && (
+                <button
+                  type="button"
+                  className="btn lite"
+                  onClick={async () => {
+                    const fresh = await bridge.clearCookiesFile();
+                    syncState(fresh);
+                    setToast('Cookies file cleared.');
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
           {errors.length === 0 ? (
             <div className="rule">No errors.</div>

@@ -4,6 +4,8 @@ const api = {
   getState: () => ipcRenderer.invoke('reelutha:call', 'get_state', {}),
   chooseFolder: () => ipcRenderer.invoke('reelutha:choose-folder'),
   chooseSingleFolder: () => ipcRenderer.invoke('reelutha:choose-single-folder'),
+  chooseCookiesFile: () => ipcRenderer.invoke('reelutha:choose-cookies-file'),
+  clearCookiesFile: () => ipcRenderer.invoke('reelutha:call', 'set_cookies_file', { cookiesFile: '' }),
   setQty: (qty: number) => ipcRenderer.invoke('reelutha:call', 'set_qty', { qty }),
   setDownloadQuality: (quality: string) =>
     ipcRenderer.invoke('reelutha:call', 'set_download_quality', { quality }),

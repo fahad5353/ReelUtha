@@ -137,6 +137,9 @@ def main() -> None:
                 elif method == "set_download_quality":
                     db.set_setting("download_quality", str(params["quality"]))
                     result = db.get_full_state(latest_progress)
+                elif method == "set_cookies_file":
+                    db.set_setting("cookies_file", str(params.get("cookiesFile", "")))
+                    result = db.get_full_state(latest_progress)
                 elif method == "add_main_profile":
                     db.add_main_profile(
                         params["canonicalUrl"],

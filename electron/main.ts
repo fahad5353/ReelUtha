@@ -135,6 +135,19 @@ app.whenReady().then(() => {
     return chosen;
   });
 
+  ipcMain.handle('reelutha:choose-cookies-file', async () => {
+    if (!mainWindow) return null;
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose YouTube cookies.txt file',
+      filters: [{ name: 'Cookies file', extensions: ['txt'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    const chosen = res.filePaths[0];
+    await callWorker('set_cookies_file', { cookiesFile: chosen });
+    return chosen;
+  });
+
   ipcMain.handle('reelutha:open-folder', async (_evt, filePath: string) => {
     if (!filePath) return;
     if (fs.existsSync(filePath)) {

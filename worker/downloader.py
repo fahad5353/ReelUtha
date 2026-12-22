@@ -43,6 +43,7 @@ class DownloadRunner:
         total_saved = 0
         total_target = len(group_ids) * qty
         quality = self.db.get_setting("download_quality", "best")
+        cookies_file = self.db.get_setting("cookies_file", "")
         partial_notes: list[str] = []
 
         cur = self.db.conn.cursor()
@@ -77,7 +78,7 @@ class DownloadRunner:
                 })
 
                 saved_for_group = self._process_single_group(
-                    group, group_display, qty, output_folder, total_saved, total_target, quality=quality
+                    group, group_display, qty, output_folder, total_saved, total_target, quality=quality, cookies_file=cookies_file
                 )
                 total_saved += saved_for_group
                 if 0 < saved_for_group < qty:
@@ -120,6 +121,7 @@ class DownloadRunner:
         self.db.clear_all_errors()
         total_saved = 0
         quality = self.db.get_setting("download_quality", "best")
+        cookies_file = self.db.get_setting("cookies_file", "")
         state_snapshot = self.db.get_full_state()
         cg_map = {cg["id"]: cg for cg in state_snapshot.get("customGroups", [])}
         total_target = sum(
@@ -166,6 +168,7 @@ class DownloadRunner:
                         total_target,
                         quality=quality,
                         profile_subfolder=pg_profile_name,
+                        cookies_file=cookies_file,
                     )
                     group_saved += saved
                     total_saved += saved
@@ -201,6 +204,7 @@ class DownloadRunner:
         total_target: int,
         quality: str = "best",
         profile_subfolder: str = "",
+        cookies_file: str = "",
     ) -> int:
         gid = group["id"]
         group_mode = group.get("mode", "latest_n")
@@ -390,7 +394,9 @@ class DownloadRunner:
                             "speed": spd,
                         })
 
-                    staging_file, ext = self._download_with_retries(item, staging_dir, retries=2, on_progress=on_dl_progress, quality=quality)
+                    staging_file, ext = self._download_with_retries(
+                        item, staging_dir, retries=2, on_progress=on_dl_progress, quality=quality, cookies_file=cookies_file
+                    )
                     ok, probe_err = verify_media_ffprobe(staging_file)
                     if not ok:
                         raise RuntimeError(probe_err)
@@ -502,13 +508,23 @@ class DownloadRunner:
 
         return saved_count
 
-    def _download_with_retries(self, item: MediaItem, staging_dir: str, retries: int = 2, on_progress=None, quality: str = "best") -> tuple[str, str]:
+    def _download_with_retries(
+        self,
+        item: MediaItem,
+        staging_dir: str,
+        retries: int = 2,
+        on_progress=None,
+        quality: str = "best",
+        cookies_file: str = "",
+    ) -> tuple[str, str]:
         last_exc: Exception | None = None
         for _attempt in range(retries + 1):
             if self.stop_event.is_set():
                 raise RuntimeError("Download stopped.")
             try:
-                return download_media_to_staging(item, staging_dir, on_progress=on_progress, quality=quality)
+                return download_media_to_staging(
+                    item, staging_dir, on_progress=on_progress, quality=quality, cookies_file=cookies_file
+                )
             except Exception as ex:
                 last_exc = ex
         assert last_exc is not None

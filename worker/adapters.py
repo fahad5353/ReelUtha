@@ -58,7 +58,7 @@ def list_youtube_source(
     entries = info.get("entries") or []
     items: list[MediaItem] = []
     full_fetches = 0
-    max_full_fetches = 5
+    max_full_fetches = 2
     for idx, e in enumerate(entries):
         if not e:
             continue
@@ -257,7 +257,13 @@ def _make_progress_hook(on_progress):
     return hook
 
 
-def download_media_to_staging(item: MediaItem, staging_dir: str, on_progress=None, quality: str = "best") -> tuple[str, str]:
+def download_media_to_staging(
+    item: MediaItem,
+    staging_dir: str,
+    on_progress=None,
+    quality: str = "best",
+    cookies_file: str = "",
+) -> tuple[str, str]:
     """
     Download a single MediaItem into `staging_dir`. Returns (staging_file_path, ext).
     """
@@ -265,7 +271,7 @@ def download_media_to_staging(item: MediaItem, staging_dir: str, on_progress=Non
 
     fmt = QUALITY_FORMATS.get(quality, QUALITY_FORMATS["best"])
     out_tmpl = os.path.join(staging_dir, f"{item.platform}_{item.media_id}.%(ext)s")
-    opts = {
+    opts: dict = {
         "quiet": True,
         "no_warnings": True,
         "format": fmt,
@@ -274,9 +280,11 @@ def download_media_to_staging(item: MediaItem, staging_dir: str, on_progress=Non
         "retries": 2,
         "sleep_interval": 1,
         "max_sleep_interval": 3,
-        "extractor_args": {"youtube": {"player_client": ["android_vr", "web"]}},
+        "extractor_args": {"youtube": {"player_client": ["android_vr", "ios"]}},
         "progress_hooks": [_make_progress_hook(on_progress)],
     }
+    if cookies_file and os.path.isfile(cookies_file):
+        opts["cookiefile"] = cookies_file
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(item.canonical_url, download=True)
