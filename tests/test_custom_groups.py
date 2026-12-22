@@ -1,0 +1,72 @@
+import os
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "worker")))
+
+from db import Database
+from downloader import DownloadRunner
+from selection import MediaItem
+
+
+class TestCustomGroups(unittest.TestCase):
+    def test_create_named_group_add_profiles_and_download(self):
+        with tempfile.TemporaryDirectory() as td:
+            db = Database(os.path.join(td, "cg.db"))
+            out_dir = os.path.join(td, "out")
+            os.makedirs(out_dir, exist_ok=True)
+
+            db.add_main_profile("https://www.youtube.com/@alpha/videos", "youtube", "Videos", "alpha", "Alpha")
+            db.add_main_profile("https://www.instagram.com/beta/reels/", "instagram", "Reels", "beta", "Beta")
+            st = db.get_full_state()
+            src_ids = [g["sources"][0]["id"] for g in st["groups"]]
+
+            cid = db.create_custom_group("Daily Reels")
+            db.set_custom_group_members(cid, src_ids)
+
+            def fake_list(src, limit=25):
+                return [
+                    MediaItem(
+                        platform=src["platform"],
+                        media_id=f"cg_{src['handle']}",
+                        canonical_url=f"https://example.com/{src['handle']}",
+                        title=f"Clip {src['handle']}",
+                        publish_ts=1700000000,
+                        source_id=src["id"],
+                        source_position=src["position"],
+                        source_handle=src["handle"],
+                        source_tab=src["tab"],
+                    )
+                ]
+
+            def fake_download(item, staging_dir, on_progress=None):
+                p = os.path.join(staging_dir, f"{item.media_id}.mp4")
+                with open(p, "wb") as f:
+                    f.write(item.media_id.encode("utf-8"))
+                return p, "mp4"
+
+            with patch("downloader.list_source_items", side_effect=fake_list), \
+                 patch("downloader.download_media_to_staging", side_effect=fake_download), \
+                 patch("downloader.verify_media_ffprobe", return_value=(True, "")):
+                runner = DownloadRunner(db, lambda *_: None)
+                res = runner.run_custom_groups([cid], qty=1, output_folder=out_dir)
+
+            self.assertEqual(res["completed"], 2)
+            st2 = db.get_full_state()
+            self.assertEqual(st2["customGroups"][0]["lastSummary"], "Saved 2 videos from 2 profiles")
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip alpha.mp4")))
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Clip beta.mp4")))
+
+            # Deleting custom group keeps saved profiles and history intact
+            db.delete_custom_group(cid)
+            st3 = db.get_full_state()
+            self.assertEqual(len(st3["customGroups"]), 0)
+            self.assertEqual(len(st3["groups"]), 2)
+            self.assertEqual(len(st3["history"]), 2)
+            db.conn.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

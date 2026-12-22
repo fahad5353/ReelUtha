@@ -188,6 +188,28 @@ def main() -> None:
                 elif method == "merge_groups":
                     target_id = db.merge_groups_into_pack([int(x) for x in params["groupIds"]])
                     result = {"state": db.get_full_state(latest_progress), "groupId": target_id}
+                elif method == "create_custom_group":
+                    cid = db.create_custom_group(params["name"])
+                    result = {"state": db.get_full_state(latest_progress), "customGroupId": cid}
+                elif method == "rename_custom_group":
+                    db.rename_custom_group(int(params["customGroupId"]), params["name"])
+                    result = db.get_full_state(latest_progress)
+                elif method == "delete_custom_group":
+                    db.delete_custom_group(int(params["customGroupId"]))
+                    result = db.get_full_state(latest_progress)
+                elif method == "set_custom_group_members":
+                    db.set_custom_group_members(
+                        int(params["customGroupId"]),
+                        [int(x) for x in params["sourceIds"]],
+                    )
+                    result = db.get_full_state(latest_progress)
+                elif method == "start_custom_group_download":
+                    prog = runner.run_custom_groups(
+                        [int(x) for x in params["customGroupIds"]],
+                        max(1, int(params["qty"])),
+                        params["outputFolder"],
+                    )
+                    result = db.get_full_state(prog)
                 elif method == "stop_download":
                     runner.request_stop()
                     result = {"ok": True}

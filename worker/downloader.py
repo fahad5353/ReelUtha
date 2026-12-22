@@ -104,6 +104,64 @@ class DownloadRunner:
         finally:
             self.active = False
 
+    def run_custom_groups(self, custom_group_ids: list[int], qty: int, output_folder: str) -> dict[str, Any]:
+        if self.active:
+            raise RuntimeError("A download run is already in progress.")
+        if not output_folder or not os.path.isdir(output_folder):
+            raise RuntimeError("Choose a valid existing output folder.")
+
+        self.active = True
+        self.stop_event.clear()
+        total_saved = 0
+        state_snapshot = self.db.get_full_state()
+        cg_map = {cg["id"]: cg for cg in state_snapshot.get("customGroups", [])}
+        total_target = sum(len(cg_map[cid]["sources"]) * qty for cid in custom_group_ids if cid in cg_map)
+
+        try:
+            for cid in custom_group_ids:
+                if self.stop_event.is_set():
+                    break
+                cg = cg_map.get(cid)
+                if not cg or not cg["sources"]:
+                    continue
+                fake_group = {
+                    "id": -cid,
+                    "mode": "all_sources",
+                    "sources": [{**s, "enabled": True} for s in cg["sources"]],
+                }
+                self.emit_progress({
+                    "running": True,
+                    "groupId": cid,
+                    "currentGroup": cg["name"],
+                    "currentItem": "Checking group profiles...",
+                    "completed": total_saved,
+                    "total": total_target,
+                    "percent": 0,
+                })
+                saved = self._process_single_group(
+                    fake_group, cg["name"], qty, output_folder, total_saved, total_target
+                )
+                total_saved += saved
+                summary = f"Saved {saved} video{'s' if saved != 1 else ''} from {len(cg['sources'])} profile{'s' if len(cg['sources']) != 1 else ''}"
+                self.db.conn.execute("UPDATE custom_groups SET last_summary = ? WHERE id = ?", (summary, cid))
+                self.db.conn.commit()
+
+            msg = (
+                f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
+                if self.stop_event.is_set()
+                else f"Done. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
+            )
+            final_progress = {
+                "running": False,
+                "completed": total_saved,
+                "total": total_target,
+                "message": msg,
+            }
+            self.emit_progress(final_progress)
+            return final_progress
+        finally:
+            self.active = False
+
     def _process_single_group(
         self,
         group: dict[str, Any],

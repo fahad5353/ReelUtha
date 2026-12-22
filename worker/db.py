@@ -101,6 +101,21 @@ class Database:
                 qty INTEGER NOT NULL,
                 output_folder TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS custom_groups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                last_summary TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS custom_group_members (
+                custom_group_id INTEGER NOT NULL,
+                source_id INTEGER NOT NULL,
+                PRIMARY KEY(custom_group_id, source_id),
+                FOREIGN KEY(custom_group_id) REFERENCES custom_groups(id) ON DELETE CASCADE,
+                FOREIGN KEY(source_id) REFERENCES sources(id) ON DELETE CASCADE
+            );
             """
         )
         self.conn.commit()
@@ -290,6 +305,35 @@ class Database:
         self.conn.commit()
         return target_id
 
+    def create_custom_group(self, name: str) -> int:
+        clean = name.strip()
+        if not clean:
+            raise ValueError("Enter a group name.")
+        cur = self.conn.cursor()
+        cur.execute("INSERT INTO custom_groups(name, created_at) VALUES(?, ?)", (clean, utc_now_iso()))
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def rename_custom_group(self, custom_group_id: int, name: str) -> None:
+        clean = name.strip()
+        if not clean:
+            raise ValueError("Enter a group name.")
+        self.conn.execute("UPDATE custom_groups SET name = ? WHERE id = ?", (clean, custom_group_id))
+        self.conn.commit()
+
+    def delete_custom_group(self, custom_group_id: int) -> None:
+        self.conn.execute("DELETE FROM custom_groups WHERE id = ?", (custom_group_id,))
+        self.conn.commit()
+
+    def set_custom_group_members(self, custom_group_id: int, source_ids: list[int]) -> None:
+        self.conn.execute("DELETE FROM custom_group_members WHERE custom_group_id = ?", (custom_group_id,))
+        for sid in source_ids:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO custom_group_members(custom_group_id, source_id) VALUES(?, ?)",
+                (custom_group_id, int(sid)),
+            )
+        self.conn.commit()
+
     def reserve_media(self, platform: str, media_id: str) -> bool:
         try:
             already = self.conn.execute(
@@ -475,9 +519,46 @@ class Database:
             for r in hist_rows
         ]
 
+        cg_rows = self.conn.execute("SELECT id, name, last_summary FROM custom_groups ORDER BY id ASC").fetchall()
+        custom_groups = []
+        for cg in cg_rows:
+            m_rows = self.conn.execute(
+                """
+                SELECT s.* FROM sources s
+                INNER JOIN custom_group_members m ON m.source_id = s.id
+                WHERE m.custom_group_id = ?
+                ORDER BY s.id ASC
+                """,
+                (cg["id"],),
+            ).fetchall()
+            custom_groups.append(
+                {
+                    "id": cg["id"],
+                    "name": cg["name"],
+                    "lastSummary": cg["last_summary"] or "",
+                    "sources": [
+                        {
+                            "id": r["id"],
+                            "groupId": r["group_id"],
+                            "position": r["position"],
+                            "platform": r["platform"],
+                            "tab": r["tab"],
+                            "handle": r["handle"],
+                            "canonicalUrl": r["canonical_url"],
+                            "nickname": r["nickname"],
+                            "enabled": bool(r["enabled"]),
+                            "lastTitle": r["last_title"],
+                            "lastStatus": r["last_status"],
+                        }
+                        for r in m_rows
+                    ],
+                }
+            )
+
         return {
             "settings": settings,
             "groups": groups,
+            "customGroups": custom_groups,
             "errors": list(err_map.values()),
             "history": history,
             "progress": progress or {"running": False, "completed": 0, "total": 0},

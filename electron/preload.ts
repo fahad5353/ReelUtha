@@ -26,6 +26,16 @@ const api = {
     ipcRenderer.invoke('reelutha:call', 'set_source_enabled', { sourceId, enabled }),
   mergeGroups: (groupIds: number[]) =>
     ipcRenderer.invoke('reelutha:call', 'merge_groups', { groupIds }),
+  createCustomGroup: (name: string) =>
+    ipcRenderer.invoke('reelutha:call', 'create_custom_group', { name }),
+  renameCustomGroup: (customGroupId: number, name: string) =>
+    ipcRenderer.invoke('reelutha:call', 'rename_custom_group', { customGroupId, name }),
+  deleteCustomGroup: (customGroupId: number) =>
+    ipcRenderer.invoke('reelutha:call', 'delete_custom_group', { customGroupId }),
+  setCustomGroupMembers: (customGroupId: number, sourceIds: number[]) =>
+    ipcRenderer.invoke('reelutha:call', 'set_custom_group_members', { customGroupId, sourceIds }),
+  startCustomGroupDownload: (customGroupIds: number[], qty: number, outputFolder: string) =>
+    ipcRenderer.invoke('reelutha:call', 'start_custom_group_download', { customGroupIds, qty, outputFolder }),
   startDownload: (groupIds: number[], qty: number, outputFolder: string) =>
     ipcRenderer.invoke('reelutha:call', 'start_download', { groupIds, qty, outputFolder }),
   retryGroup: (groupId: number, qty: number, outputFolder: string) =>

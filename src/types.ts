@@ -86,9 +86,17 @@ export interface DownloadProgress {
   message?: string;
 }
 
+export interface CustomGroup {
+  id: number;
+  name: string;
+  lastSummary?: string;
+  sources: SourceAccount[];
+}
+
 export interface AppState {
   settings: AppSettings;
   groups: ProfileGroup[];
+  customGroups: CustomGroup[];
   errors: ErrorItem[];
   history: HistoryItem[];
   progress: DownloadProgress;
