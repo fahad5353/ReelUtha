@@ -30,6 +30,7 @@ export function App() {
   const [singleError, setSingleError] = useState('');
   const [singleSavedPath, setSingleSavedPath] = useState('');
   const [selectedCustomGroups, setSelectedCustomGroups] = useState<Set<number>>(new Set());
+  const [selectedErrorGroupIds, setSelectedErrorGroupIds] = useState<Set<number>>(new Set());
   const [customGroupNameDraft, setCustomGroupNameDraft] = useState('');
   const [editingCustomGroupId, setEditingCustomGroupId] = useState<number | null>(null);
   const [openCustomGroupId, setOpenCustomGroupId] = useState<number | null>(null);
@@ -1387,17 +1388,51 @@ export function App() {
                 </button>
               )}
               {errors.length > 0 && (
-                <button
-                  type="button"
-                  className="btn lite"
-                  onClick={async () => {
-                    const fresh = await bridge.clearAllErrors();
-                    syncState(fresh);
-                    setToast('Errors cleared.');
-                  }}
-                >
-                  Clear Errors
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn lite"
+                    onClick={() => {
+                      const allIds = new Set(errors.map((e) => e.groupId));
+                      const allSelected = allIds.size > 0 && Array.from(allIds).every((id) => selectedErrorGroupIds.has(id));
+                      setSelectedErrorGroupIds(allSelected ? new Set() : allIds);
+                    }}
+                  >
+                    {errors.every((e) => selectedErrorGroupIds.has(e.groupId)) ? 'Unselect All' : 'Select All'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn go"
+                    disabled={isRunning || !settings.outputFolder || selectedErrorGroupIds.size === 0}
+                    onClick={async () => {
+                      const ids = Array.from(selectedErrorGroupIds);
+                      if (ids.length === 0) return;
+                      setRunLock(true);
+                      try {
+                        const fresh = await bridge.retryGroups(ids, settings.qty, settings.outputFolder);
+                        syncState(fresh);
+                        const remainingIds = new Set(fresh.errors.map((e) => e.groupId));
+                        setSelectedErrorGroupIds(new Set(ids.filter((id) => remainingIds.has(id))));
+                      } finally {
+                        setRunLock(false);
+                      }
+                    }}
+                  >
+                    Retry Selected ({selectedErrorGroupIds.size})
+                  </button>
+                  <button
+                    type="button"
+                    className="btn lite"
+                    onClick={async () => {
+                      const fresh = await bridge.clearAllErrors();
+                      syncState(fresh);
+                      setSelectedErrorGroupIds(new Set());
+                      setToast('Errors cleared.');
+                    }}
+                  >
+                    Clear Errors
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -1426,7 +1461,21 @@ export function App() {
                   {run.items.map((err) => (
                     <div className="group" key={`${run.key}-${err.id ?? err.groupId}-${err.sourceHandle}`}>
                 <div className="account">
-                  <div className="person">
+                  <div className="person" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${err.groupName}`}
+                      checked={selectedErrorGroupIds.has(err.groupId)}
+                      disabled={isRunning}
+                      onChange={(e) => {
+                        setSelectedErrorGroupIds((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(err.groupId);
+                          else next.delete(err.groupId);
+                          return next;
+                        });
+                      }}
+                    />
                     <div>
                       <b>{err.groupName}</b>
                       <small>

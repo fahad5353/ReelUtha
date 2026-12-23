@@ -61,6 +61,8 @@ const api = {
     ipcRenderer.invoke('reelutha:call', 'start_download', { groupIds, qty, outputFolder }),
   retryGroup: (groupId: number, qty: number, outputFolder: string) =>
     ipcRenderer.invoke('reelutha:call', 'retry_group', { groupId, qty, outputFolder }),
+  retryGroups: (groupIds: number[], qty: number, outputFolder: string) =>
+    ipcRenderer.invoke('reelutha:call', 'retry_groups', { groupIds, qty, outputFolder }),
   stopDownload: () => ipcRenderer.invoke('reelutha:call', 'stop_download', {}),
   inspectSingleVideo: (url: string) =>
     ipcRenderer.invoke('reelutha:call', 'inspect_single_video', { url }),

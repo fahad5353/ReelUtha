@@ -268,6 +268,14 @@ def main() -> None:
                         clear_previous=False,
                     )
                     result = db.get_full_state(prog)
+                elif method == "retry_groups":
+                    prog = runner.run_groups(
+                        [int(x) for x in params["groupIds"]],
+                        max(1, int(params["qty"])),
+                        params["outputFolder"],
+                        clear_previous=False,
+                    )
+                    result = db.get_full_state(prog)
                 else:
                     raise ValueError(f"Unknown method: {method}")
 

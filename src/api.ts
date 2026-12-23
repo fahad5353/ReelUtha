@@ -58,6 +58,7 @@ export interface ReelUthaBridge {
   startCustomGroupDownload: (customGroupIds: number[], qty: number, outputFolder: string) => Promise<AppState>;
   startDownload: (groupIds: number[], qty: number, outputFolder: string) => Promise<AppState>;
   retryGroup: (groupId: number, qty: number, outputFolder: string) => Promise<AppState>;
+  retryGroups: (groupIds: number[], qty: number, outputFolder: string) => Promise<AppState>;
   stopDownload: () => Promise<void>;
   inspectSingleVideo: (url: string) => Promise<SingleVideoInfo>;
   downloadSingleVideo: (payload: DownloadSingleInput) => Promise<{ state: AppState; filePath: string }>;
