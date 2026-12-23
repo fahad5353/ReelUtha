@@ -1,3 +1,4 @@
+from datetime import datetime
 import json
 import os
 import tempfile
@@ -39,12 +40,14 @@ class DownloadRunner:
 
         self.active = True
         self.stop_event.clear()
-        if clear_previous:
-            self.db.clear_all_errors()
+        run_now = datetime.now()
+        run_id = run_now.strftime("%Y-%m-%d %H:%M:%S.%f")
+        run_at = run_now.strftime("%Y-%m-%d %I:%M %p")
         total_saved = 0
         total_target = len(group_ids) * qty
         quality = self.db.get_setting("download_quality", "best")
         cookies_file = self.db.get_setting("cookies_file", "")
+        tiktok_cookies_file = self.db.get_setting("tiktok_cookies_file", "")
         cookies_browser = self.db.get_setting("cookies_browser", "")
         partial_notes: list[str] = []
 
@@ -88,7 +91,10 @@ class DownloadRunner:
                     total_target,
                     quality=quality,
                     cookies_file=cookies_file,
+                    tiktok_cookies_file=tiktok_cookies_file,
                     cookies_browser=cookies_browser,
+                    run_id=run_id,
+                    run_at=run_at,
                 )
                 total_saved += saved_for_group
                 if 0 < saved_for_group < qty:
@@ -101,7 +107,7 @@ class DownloadRunner:
             )
             self.db.conn.commit()
 
-            err_count = len(self.db.conn.execute("SELECT 1 FROM errors").fetchall())
+            err_count = len(self.db.conn.execute("SELECT 1 FROM errors WHERE run_id = ?", (run_id,)).fetchall())
             partial_suffix = f" Partial: {', '.join(partial_notes)}." if partial_notes else ""
             if self.stop_event.is_set():
                 msg = f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}.{partial_suffix}"
@@ -128,10 +134,13 @@ class DownloadRunner:
 
         self.active = True
         self.stop_event.clear()
-        self.db.clear_all_errors()
+        run_now = datetime.now()
+        run_id = run_now.strftime("%Y-%m-%d %H:%M:%S.%f")
+        run_at = run_now.strftime("%Y-%m-%d %I:%M %p")
         total_saved = 0
         quality = self.db.get_setting("download_quality", "best")
         cookies_file = self.db.get_setting("cookies_file", "")
+        tiktok_cookies_file = self.db.get_setting("tiktok_cookies_file", "")
         cookies_browser = self.db.get_setting("cookies_browser", "")
         state_snapshot = self.db.get_full_state()
         cg_map = {cg["id"]: cg for cg in state_snapshot.get("customGroups", [])}
@@ -180,7 +189,10 @@ class DownloadRunner:
                         quality=quality,
                         profile_subfolder=pg_profile_name,
                         cookies_file=cookies_file,
+                        tiktok_cookies_file=tiktok_cookies_file,
                         cookies_browser=cookies_browser,
+                        run_id=run_id,
+                        run_at=run_at,
                     )
                     group_saved += saved
                     total_saved += saved
@@ -188,7 +200,7 @@ class DownloadRunner:
                 self.db.conn.execute("UPDATE custom_groups SET last_summary = ? WHERE id = ?", (summary, cid))
                 self.db.conn.commit()
 
-            err_count = len(self.db.conn.execute("SELECT 1 FROM errors").fetchall())
+            err_count = len(self.db.conn.execute("SELECT 1 FROM errors WHERE run_id = ?", (run_id,)).fetchall())
             if self.stop_event.is_set():
                 msg = f"Stopped. Saved {total_saved} video{'s' if total_saved != 1 else ''}."
             elif err_count == 0 and total_saved > 0:
@@ -217,7 +229,10 @@ class DownloadRunner:
         quality: str = "best",
         profile_subfolder: str = "",
         cookies_file: str = "",
+        tiktok_cookies_file: str = "",
         cookies_browser: str = "",
+        run_id: str = "",
+        run_at: str = "",
     ) -> int:
         gid = group["id"]
         group_mode = group.get("mode", "latest_n")
@@ -227,7 +242,10 @@ class DownloadRunner:
         scan_error: tuple[str, str, str, str] | None = None
 
         if not sources:
-            self.db.set_group_error(gid, group_display, all_sources[0]["handle"], all_sources[0]["tab"], "No profiles selected in this group.", "empty")
+            self.db.set_group_error(
+                gid, group_display, all_sources[0]["handle"], all_sources[0]["tab"],
+                "No profiles selected in this group.", "empty", run_id=run_id, run_at=run_at,
+            )
             return 0
 
         for src in sources:
@@ -252,6 +270,7 @@ class DownloadRunner:
                     limit=max(8, qty * 3),
                     cookies_file=cookies_file,
                     cookies_browser=cookies_browser,
+                    tiktok_cookies_file=tiktok_cookies_file,
                 )
                 new_items, older_items, new_ts, new_ids = classify_source_items(
                     raw_items, last_scan_ts, last_scan_ids, pending_new_ids
@@ -421,6 +440,7 @@ class DownloadRunner:
                         quality=quality,
                         cookies_file=cookies_file,
                         cookies_browser=cookies_browser,
+                        tiktok_cookies_file=tiktok_cookies_file,
                     )
                     ok, probe_err = verify_media_ffprobe(staging_file)
                     if not ok:
@@ -526,14 +546,16 @@ class DownloadRunner:
                 sources[0]["tab"],
                 reason,
                 "partial",
+                run_id=run_id,
+                run_at=run_at,
             )
         elif scan_error is not None:
             h, t, r, k = scan_error
-            self.db.set_group_error(gid, group_display, h, t, r, k)
+            self.db.set_group_error(gid, group_display, h, t, r, k, run_id=run_id, run_at=run_at)
         else:
             reason = last_dl_error or "No unused videos. Update this profile."
             kind = "unreachable" if last_dl_error else "empty"
-            self.db.set_group_error(gid, group_display, sources[0]["handle"], sources[0]["tab"], reason, kind)
+            self.db.set_group_error(gid, group_display, sources[0]["handle"], sources[0]["tab"], reason, kind, run_id=run_id, run_at=run_at)
 
         return saved_count
 
@@ -546,6 +568,7 @@ class DownloadRunner:
         quality: str = "best",
         cookies_file: str = "",
         cookies_browser: str = "",
+        tiktok_cookies_file: str = "",
     ) -> tuple[str, str]:
         last_exc: Exception | None = None
         for _attempt in range(retries + 1):
@@ -559,6 +582,7 @@ class DownloadRunner:
                     quality=quality,
                     cookies_file=cookies_file,
                     cookies_browser=cookies_browser,
+                    tiktok_cookies_file=tiktok_cookies_file,
                 )
             except Exception as ex:
                 last_exc = ex

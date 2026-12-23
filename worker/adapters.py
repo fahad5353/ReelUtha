@@ -26,13 +26,21 @@ def _parse_yt_timestamp(entry: dict) -> Optional[int]:
     return None
 
 
-def _apply_cookie_opts(opts: dict, cookies_file: str = "", cookies_browser: str = "", platform: str = "youtube") -> None:
+def _apply_cookie_opts(
+    opts: dict,
+    cookies_file: str = "",
+    cookies_browser: str = "",
+    platform: str = "youtube",
+    tiktok_cookies_file: str = "",
+) -> None:
     import os
 
     if cookies_browser in ("chrome", "edge", "firefox", "brave"):
         opts["cookiesfrombrowser"] = (cookies_browser,)
     elif platform == "youtube" and cookies_file and os.path.isfile(cookies_file):
         opts["cookiefile"] = cookies_file
+    elif platform == "tiktok" and tiktok_cookies_file and os.path.isfile(tiktok_cookies_file):
+        opts["cookiefile"] = tiktok_cookies_file
 
 
 def list_youtube_source(
@@ -181,6 +189,7 @@ def list_tiktok_source(
     limit: int = 25,
     cookies_file: str = "",
     cookies_browser: str = "",
+    tiktok_cookies_file: str = "",
 ) -> list[MediaItem]:
     import time
 
@@ -191,7 +200,18 @@ def list_tiktok_source(
         "playlistend": limit,
         "ignoreerrors": True,
     }
-    _apply_cookie_opts(opts, cookies_file, cookies_browser, platform="youtube")
+    try:
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+        opts["impersonate"] = ImpersonateTarget.from_str("chrome")
+    except Exception:
+        pass
+    _apply_cookie_opts(
+        opts,
+        cookies_file,
+        cookies_browser,
+        platform="tiktok",
+        tiktok_cookies_file=tiktok_cookies_file,
+    )
 
     info = None
     last_ex: Exception | None = None
@@ -238,7 +258,13 @@ def list_tiktok_source(
     return items
 
 
-def list_source_items(source: dict, limit: int = 25, cookies_file: str = "", cookies_browser: str = "") -> list[MediaItem]:
+def list_source_items(
+    source: dict,
+    limit: int = 25,
+    cookies_file: str = "",
+    cookies_browser: str = "",
+    tiktok_cookies_file: str = "",
+) -> list[MediaItem]:
     platform = source["platform"]
     if platform == "youtube":
         return list_youtube_source(
@@ -265,6 +291,7 @@ def list_source_items(source: dict, limit: int = 25, cookies_file: str = "", coo
             limit=limit,
             cookies_file=cookies_file,
             cookies_browser=cookies_browser,
+            tiktok_cookies_file=tiktok_cookies_file,
         )
     raise SourceUnreachableError(f"Unsupported platform: {platform}")
 
@@ -317,6 +344,7 @@ def download_media_to_staging(
     quality: str = "best",
     cookies_file: str = "",
     cookies_browser: str = "",
+    tiktok_cookies_file: str = "",
 ) -> tuple[str, str]:
     """
     Download a single MediaItem into `staging_dir`. Returns (staging_file_path, ext).
@@ -356,7 +384,13 @@ def download_media_to_staging(
                 opts["impersonate"] = ImpersonateTarget.from_str("chrome")
             except Exception:
                 pass
-        _apply_cookie_opts(opts, cookies_file, cookies_browser, platform=item.platform)
+        _apply_cookie_opts(
+            opts,
+            cookies_file,
+            cookies_browser,
+            platform=item.platform,
+            tiktok_cookies_file=tiktok_cookies_file,
+        )
 
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:

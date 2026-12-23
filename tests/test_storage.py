@@ -81,6 +81,35 @@ class TestStorageAndDb(unittest.TestCase):
             self.assertFalse(old_mp4.exists())
             self.assertTrue(keep_txt.exists())
 
+    def test_error_history_preserves_older_runs_newest_first(self):
+        with tempfile.TemporaryDirectory() as td:
+            db = Database(os.path.join(td, "err_hist.db"))
+            g1 = db.add_main_profile("https://www.tiktok.com/@a", "tiktok", "Posts", "a", "A")
+            g2 = db.add_main_profile("https://www.tiktok.com/@b", "tiktok", "Posts", "b", "B")
+            db.set_group_error(g1, "A", "a", "Posts", "Old error", "unreachable", run_id="r1", run_at="2026-12-23 08:00 AM")
+            db.set_group_error(g2, "B", "b", "Posts", "New error", "unreachable", run_id="r2", run_at="2026-12-23 08:30 AM")
+            st = db.get_full_state()
+            self.assertEqual(len(st["errors"]), 2)
+            self.assertEqual(st["errors"][0]["runAt"], "2026-12-23 08:30 AM")
+            self.assertEqual(st["errors"][1]["runAt"], "2026-12-23 08:00 AM")
+            db.conn.close()
+
+    def test_apply_cookie_opts_routes_youtube_and_tiktok_separately(self):
+        from worker.adapters import _apply_cookie_opts
+        with tempfile.TemporaryDirectory() as td:
+            yt_f = os.path.join(td, "yt.txt")
+            tt_f = os.path.join(td, "tt.txt")
+            open(yt_f, "w").close()
+            open(tt_f, "w").close()
+
+            yt_opts: dict = {}
+            _apply_cookie_opts(yt_opts, cookies_file=yt_f, platform="youtube", tiktok_cookies_file=tt_f)
+            self.assertEqual(yt_opts.get("cookiefile"), yt_f)
+
+            tt_opts: dict = {}
+            _apply_cookie_opts(tt_opts, cookies_file=yt_f, platform="tiktok", tiktok_cookies_file=tt_f)
+            self.assertEqual(tt_opts.get("cookiefile"), tt_f)
+
 
 if __name__ == "__main__":
     unittest.main()

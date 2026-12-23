@@ -140,6 +140,12 @@ def main() -> None:
                 elif method == "set_cookies_file":
                     db.set_setting("cookies_file", str(params.get("cookiesFile", "")))
                     result = db.get_full_state(latest_progress)
+                elif method == "set_tiktok_cookies_file":
+                    db.set_setting("tiktok_cookies_file", str(params.get("tiktokCookiesFile", "")))
+                    result = db.get_full_state(latest_progress)
+                elif method == "clear_all_errors":
+                    db.clear_all_errors()
+                    result = db.get_full_state(latest_progress)
                 elif method == "set_cookies_browser":
                     db.set_setting("cookies_browser", str(params.get("cookiesBrowser", "")))
                     result = db.get_full_state(latest_progress)

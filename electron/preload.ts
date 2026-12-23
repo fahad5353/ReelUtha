@@ -6,6 +6,10 @@ const api = {
   chooseSingleFolder: () => ipcRenderer.invoke('reelutha:choose-single-folder'),
   chooseCookiesFile: () => ipcRenderer.invoke('reelutha:choose-cookies-file'),
   clearCookiesFile: () => ipcRenderer.invoke('reelutha:call', 'set_cookies_file', { cookiesFile: '' }),
+  chooseTiktokCookiesFile: () => ipcRenderer.invoke('reelutha:choose-tiktok-cookies-file'),
+  clearTiktokCookiesFile: () =>
+    ipcRenderer.invoke('reelutha:call', 'set_tiktok_cookies_file', { tiktokCookiesFile: '' }),
+  clearAllErrors: () => ipcRenderer.invoke('reelutha:call', 'clear_all_errors', {}),
   setCookiesBrowser: (cookiesBrowser: string) =>
     ipcRenderer.invoke('reelutha:call', 'set_cookies_browser', { cookiesBrowser }),
   resetDownloadCache: () => ipcRenderer.invoke('reelutha:call', 'reset_download_cache', {}),

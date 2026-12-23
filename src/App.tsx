@@ -1305,18 +1305,15 @@ export function App() {
 
       {tab === 'Errors' && (
         <div className="panel-card">
-          <div className="actions" style={{ marginTop: 0 }}>
+          <div className="actions" style={{ marginTop: 0, flexWrap: 'wrap', gap: 8 }}>
             <div>
               <h2 style={{ margin: 0 }}>Profiles to update</h2>
-              {errors.length > 0 && errors[0].occurredAt && (
-                <small>Errors from run at: {errors[0].occurredAt}</small>
-              )}
             </div>
-            <div className="line">
+            <div className="line" style={{ flexWrap: 'wrap', gap: 6 }}>
               <select
                 className="quality-select"
                 aria-label="Browser cookies"
-                title="Use signed-in browser cookies for YouTube"
+                title="Use signed-in browser cookies"
                 value={settings.cookiesBrowser || ''}
                 onChange={async (e) => {
                   const fresh = await bridge.setCookiesBrowser(e.target.value);
@@ -1336,17 +1333,17 @@ export function App() {
               <button
                 type="button"
                 className="btn"
-                title="Load exported cookies.txt if YouTube asks to confirm you're not a bot"
+                title="Load exported YouTube cookies.txt"
                 onClick={async () => {
                   const picked = await bridge.chooseCookiesFile();
                   if (picked) {
                     const fresh = await bridge.getState();
                     syncState(fresh);
-                    setToast(`Cookies file loaded: ${picked}`);
+                    setToast(`YouTube cookies loaded: ${picked}`);
                   }
                 }}
               >
-                {settings.cookiesFile ? 'Cookies: Loaded' : 'Load cookies.txt'}
+                {settings.cookiesFile ? 'YT Cookies: Loaded' : 'Load YT cookies.txt'}
               </button>
               {settings.cookiesFile && (
                 <button
@@ -1355,10 +1352,51 @@ export function App() {
                   onClick={async () => {
                     const fresh = await bridge.clearCookiesFile();
                     syncState(fresh);
-                    setToast('Cookies file cleared.');
+                    setToast('YouTube cookies cleared.');
                   }}
                 >
                   Clear
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn"
+                title="Load exported TikTok cookies.txt"
+                onClick={async () => {
+                  const picked = await bridge.chooseTiktokCookiesFile();
+                  if (picked) {
+                    const fresh = await bridge.getState();
+                    syncState(fresh);
+                    setToast(`TikTok cookies loaded: ${picked}`);
+                  }
+                }}
+              >
+                {settings.tiktokCookiesFile ? 'TT Cookies: Loaded' : 'Load TikTok cookies.txt'}
+              </button>
+              {settings.tiktokCookiesFile && (
+                <button
+                  type="button"
+                  className="btn lite"
+                  onClick={async () => {
+                    const fresh = await bridge.clearTiktokCookiesFile();
+                    syncState(fresh);
+                    setToast('TikTok cookies cleared.');
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+              {errors.length > 0 && (
+                <button
+                  type="button"
+                  className="btn lite"
+                  onClick={async () => {
+                    const fresh = await bridge.clearAllErrors();
+                    syncState(fresh);
+                    setToast('Errors cleared.');
+                  }}
+                >
+                  Clear Errors
                 </button>
               )}
             </div>
@@ -1366,8 +1404,27 @@ export function App() {
           {errors.length === 0 ? (
             <div className="rule">No errors.</div>
           ) : (
-            errors.map((err) => (
-              <div className="group" key={`${err.groupId}-${err.sourceHandle}`}>
+            (() => {
+              const runs: { key: string; label: string; items: typeof errors }[] = [];
+              const byKey = new Map<string, { key: string; label: string; items: typeof errors }>();
+              for (const err of errors) {
+                const key = err.runId || err.runAt || err.occurredAt || 'Previous run';
+                const label = err.runAt || err.occurredAt || 'Previous run';
+                let bucket = byKey.get(key);
+                if (!bucket) {
+                  bucket = { key, label, items: [] };
+                  byKey.set(key, bucket);
+                  runs.push(bucket);
+                }
+                bucket.items.push(err);
+              }
+              return runs.map((run) => (
+                <div key={run.key} style={{ marginTop: 12 }}>
+                  <div style={{ marginBottom: 6 }}>
+                    <small>Errors from run at: {run.label}</small>
+                  </div>
+                  {run.items.map((err) => (
+                    <div className="group" key={`${run.key}-${err.id ?? err.groupId}-${err.sourceHandle}`}>
                 <div className="account">
                   <div className="person">
                     <div>
@@ -1413,7 +1470,10 @@ export function App() {
                 </div>
                 <div className="error-text">{err.reason}</div>
               </div>
-            ))
+                  ))}
+                </div>
+              ));
+            })()
           )}
         </div>
       )}

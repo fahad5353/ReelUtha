@@ -62,8 +62,8 @@ class TestCustomGroups(unittest.TestCase):
                     f.write(item.media_id.encode("utf-8"))
                 return p, "mp4"
 
-            # Seed a stale error from an earlier run and verify new run clears it
-            db.set_group_error(999, "Old Group", "old", "Videos", "Stale error", "unreachable")
+            # Seed an error from an earlier run and verify new run preserves it while reporting success
+            db.set_group_error(999, "Old Group", "old", "Videos", "Stale error", "unreachable", run_id="old_run", run_at="2026-12-22 10:00 AM")
             self.assertTrue(bool(db.get_full_state()["errors"][0]["occurredAt"]))
 
             with patch("downloader.list_source_items", side_effect=fake_list), \
@@ -75,7 +75,8 @@ class TestCustomGroups(unittest.TestCase):
             self.assertEqual(res["completed"], 3)
             self.assertTrue(res["message"].startswith("All videos downloaded"))
             st2 = db.get_full_state()
-            self.assertEqual(len(st2["errors"]), 0)
+            self.assertEqual(len(st2["errors"]), 1)
+            self.assertEqual(st2["errors"][0]["reason"], "Stale error")
             self.assertEqual(st2["customGroups"][0]["lastSummary"], "Saved 3 videos from 2 profiles")
             self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Alpha", "Clip alpha 1.mp4")))
             self.assertTrue(os.path.exists(os.path.join(out_dir, "Daily Reels", "Alpha", "Clip alphasub 1.mp4")))

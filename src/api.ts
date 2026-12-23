@@ -25,6 +25,9 @@ export interface ReelUthaBridge {
   chooseSingleFolder: () => Promise<string | null>;
   chooseCookiesFile: () => Promise<string | null>;
   clearCookiesFile: () => Promise<AppState>;
+  chooseTiktokCookiesFile: () => Promise<string | null>;
+  clearTiktokCookiesFile: () => Promise<AppState>;
+  clearAllErrors: () => Promise<AppState>;
   setCookiesBrowser: (cookiesBrowser: string) => Promise<AppState>;
   resetDownloadCache: () => Promise<AppState>;
   setQty: (qty: number) => Promise<AppState>;

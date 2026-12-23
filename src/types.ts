@@ -30,6 +30,9 @@ export interface ProfileGroup {
 }
 
 export interface ErrorItem {
+  id?: number;
+  runId?: string;
+  runAt?: string;
   groupId: number;
   groupName: string;
   sourceHandle: string;
@@ -57,6 +60,7 @@ export interface AppSettings {
   singleOutputFolder: string;
   downloadQuality?: string;
   cookiesFile?: string;
+  tiktokCookiesFile?: string;
   cookiesBrowser?: string;
   qty: number;
 }

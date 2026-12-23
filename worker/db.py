@@ -87,7 +87,10 @@ class Database:
             );
 
             CREATE TABLE IF NOT EXISTS errors (
-                group_id INTEGER PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id TEXT NOT NULL DEFAULT '',
+                run_at TEXT NOT NULL DEFAULT '',
+                group_id INTEGER NOT NULL,
                 group_name TEXT NOT NULL,
                 source_handle TEXT NOT NULL,
                 source_tab TEXT NOT NULL,
@@ -146,6 +149,34 @@ class Database:
                 self.conn.commit()
             except sqlite3.OperationalError:
                 pass
+        # Migrate legacy errors table (group_id PK) -> history-preserving errors table (id PK, run_id, run_at)
+        err_cols = [r["name"] for r in self.conn.execute("PRAGMA table_info(errors)").fetchall()]
+        if "run_id" not in err_cols:
+            self.conn.executescript(
+                """
+                CREATE TABLE errors_v2 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    run_id TEXT NOT NULL DEFAULT '',
+                    run_at TEXT NOT NULL DEFAULT '',
+                    group_id INTEGER NOT NULL,
+                    group_name TEXT NOT NULL,
+                    source_handle TEXT NOT NULL,
+                    source_tab TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL DEFAULT ''
+                );
+                INSERT INTO errors_v2(run_id, run_at, group_id, group_name, source_handle, source_tab, reason, kind, occurred_at)
+                SELECT COALESCE(NULLIF(occurred_at, ''), 'legacy'),
+                       COALESCE(occurred_at, ''),
+                       group_id, group_name, source_handle, source_tab, reason, kind,
+                       COALESCE(occurred_at, '')
+                FROM errors;
+                DROP TABLE errors;
+                ALTER TABLE errors_v2 RENAME TO errors;
+                """
+            )
+            self.conn.commit()
         # Migrate legacy custom_group_members -> custom_group_profiles once if empty
         cgp_count = self.conn.execute("SELECT COUNT(*) FROM custom_group_profiles").fetchone()[0]
         if cgp_count == 0:
@@ -495,22 +526,42 @@ class Database:
         )
         self.conn.commit()
 
-    def set_group_error(self, group_id: int, group_name: str, source_handle: str, source_tab: str, reason: str, kind: str) -> None:
+    def set_group_error(
+        self,
+        group_id: int,
+        group_name: str,
+        source_handle: str,
+        source_tab: str,
+        reason: str,
+        kind: str,
+        run_id: str = "",
+        run_at: str = "",
+    ) -> None:
         now_local = datetime.now().strftime("%Y-%m-%d %I:%M %p")
-        self.conn.execute(
-            """
-            INSERT INTO errors(group_id, group_name, source_handle, source_tab, reason, kind, occurred_at)
-            VALUES(?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(group_id) DO UPDATE SET
-                group_name = excluded.group_name,
-                source_handle = excluded.source_handle,
-                source_tab = excluded.source_tab,
-                reason = excluded.reason,
-                kind = excluded.kind,
-                occurred_at = excluded.occurred_at
-            """,
-            (group_id, group_name, source_handle, source_tab, reason, kind, now_local),
-        )
+        eff_run_at = run_at or now_local
+        eff_run_id = run_id or eff_run_at
+        existing = self.conn.execute(
+            "SELECT id FROM errors WHERE run_id = ? AND group_id = ?",
+            (eff_run_id, group_id),
+        ).fetchone()
+        if existing:
+            self.conn.execute(
+                """
+                UPDATE errors
+                SET run_at = ?, group_name = ?, source_handle = ?, source_tab = ?,
+                    reason = ?, kind = ?, occurred_at = ?
+                WHERE id = ?
+                """,
+                (eff_run_at, group_name, source_handle, source_tab, reason, kind, now_local, existing["id"]),
+            )
+        else:
+            self.conn.execute(
+                """
+                INSERT INTO errors(run_id, run_at, group_id, group_name, source_handle, source_tab, reason, kind, occurred_at)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (eff_run_id, eff_run_at, group_id, group_name, source_handle, source_tab, reason, kind, now_local),
+            )
         self.conn.commit()
 
     def clear_group_error(self, group_id: int) -> None:
@@ -553,6 +604,7 @@ class Database:
             "singleOutputFolder": self.get_setting("single_output_folder", ""),
             "downloadQuality": self.get_setting("download_quality", "best"),
             "cookiesFile": self.get_setting("cookies_file", ""),
+            "tiktokCookiesFile": self.get_setting("tiktok_cookies_file", ""),
             "cookiesBrowser": self.get_setting("cookies_browser", ""),
             "qty": qty,
         }
@@ -570,9 +622,12 @@ class Database:
             group_custom_names.setdefault(mr["profile_group_id"], []).append(mr["name"])
 
         group_rows = self.conn.execute("SELECT id, mode, last_summary, fallback_to_first FROM groups ORDER BY id ASC").fetchall()
-        error_rows = self.conn.execute("SELECT * FROM errors ORDER BY group_id ASC").fetchall()
-        err_map = {
-            r["group_id"]: {
+        error_rows = self.conn.execute("SELECT * FROM errors ORDER BY id DESC").fetchall()
+        errors_list = [
+            {
+                "id": r["id"],
+                "runId": r["run_id"] or r["occurred_at"] or "",
+                "runAt": r["run_at"] or r["occurred_at"] or "",
                 "groupId": r["group_id"],
                 "groupName": r["group_name"],
                 "sourceHandle": r["source_handle"],
@@ -582,7 +637,11 @@ class Database:
                 "occurredAt": r["occurred_at"] or "",
             }
             for r in error_rows
-        }
+        ]
+        err_map: dict[int, dict[str, Any]] = {}
+        for err_item in errors_list:
+            if err_item["groupId"] not in err_map:
+                err_map[err_item["groupId"]] = err_item
 
         groups = []
         for gr in group_rows:
@@ -676,7 +735,7 @@ class Database:
             "settings": settings,
             "groups": groups,
             "customGroups": custom_groups,
-            "errors": list(err_map.values()),
+            "errors": errors_list,
             "history": history,
             "progress": progress or {"running": False, "completed": 0, "total": 0},
         }
