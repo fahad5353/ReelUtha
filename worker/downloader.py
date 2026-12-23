@@ -18,6 +18,7 @@ from storage import (
     build_final_path,
     clean_old_videos_in_dir,
     compute_sha256,
+    ensure_h264_mp4,
     verify_media_ffprobe,
 )
 
@@ -453,6 +454,7 @@ class DownloadRunner:
                     ok, probe_err = verify_media_ffprobe(staging_file)
                     if not ok:
                         raise RuntimeError(probe_err)
+                    staging_file, ext = ensure_h264_mp4(staging_file, ext)
 
                     sha = compute_sha256(staging_file)
                     if self.db.is_sha256_downloaded(sha):

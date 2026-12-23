@@ -13,6 +13,7 @@ from storage import (
     atomic_move_to_final,
     build_single_final_path,
     compute_sha256,
+    ensure_h264_mp4,
     verify_media_ffprobe,
 )
 
@@ -112,6 +113,7 @@ def main() -> None:
                         ok, probe_err = verify_media_ffprobe(staging_file)
                         if not ok:
                             raise RuntimeError(probe_err)
+                        staging_file, ext = ensure_h264_mp4(staging_file, ext)
                         sha = compute_sha256(staging_file)
                         final_path = build_single_final_path(
                             output_folder=out_folder,

@@ -76,6 +76,64 @@ def verify_media_ffprobe(file_path: str) -> tuple[bool, str]:
         return False, f"Media verification failed: {ex}"
 
 
+def ensure_h264_mp4(file_path: str, cur_ext: str = "mp4") -> tuple[str, str]:
+    """
+    Ensure the video uses H.264 (yuv420p) + AAC inside an .mp4 container so Android
+    emulators (LDPlayer) and Facebook Reels always recognize and play it.
+    """
+    try:
+        proc = subprocess.run(
+            [
+                "ffprobe",
+                "-v", "error",
+                "-show_entries", "stream=codec_type,codec_name,pix_fmt",
+                "-of", "json",
+                file_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if proc.returncode != 0:
+            return file_path, cur_ext
+        data = json.loads(proc.stdout or "{}")
+        streams = data.get("streams") or []
+        v_streams = [s for s in streams if s.get("codec_type") == "video"]
+        a_streams = [s for s in streams if s.get("codec_type") == "audio"]
+        if not v_streams:
+            return file_path, cur_ext
+
+        v_ok = v_streams[0].get("codec_name") == "h264" and v_streams[0].get("pix_fmt") in ("yuv420p", None, "")
+        a_ok = (not a_streams) or (a_streams[0].get("codec_name") == "aac")
+        is_mp4 = Path(file_path).suffix.lower() == ".mp4"
+        if v_ok and a_ok and is_mp4:
+            return file_path, "mp4"
+
+        out_path = str(Path(file_path).with_name(f"{Path(file_path).stem}_h264.mp4"))
+        cmd = [
+            "ffmpeg", "-y", "-i", file_path,
+            "-c:v", "copy" if v_ok else "libx264",
+        ]
+        if not v_ok:
+            cmd.extend(["-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p"])
+        if a_streams:
+            cmd.extend(["-c:a", "copy" if a_ok else "aac"])
+            if not a_ok:
+                cmd.extend(["-b:a", "128k"])
+        cmd.extend(["-movflags", "+faststart", out_path])
+
+        conv = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if conv.returncode == 0 and os.path.exists(out_path) and os.path.getsize(out_path) > 0:
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
+            return out_path, "mp4"
+    except Exception:
+        pass
+    return file_path, cur_ext
+
+
 def build_final_path(
     output_folder: str,
     main_display_name: str,

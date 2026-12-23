@@ -6,7 +6,14 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "worker")))
 
 from db import Database
-from storage import atomic_move_to_final, build_final_path, clean_old_videos_in_dir, compute_sha256, sanitize_filename
+from storage import (
+    atomic_move_to_final,
+    build_final_path,
+    clean_old_videos_in_dir,
+    compute_sha256,
+    ensure_h264_mp4,
+    sanitize_filename,
+)
 
 
 class TestStorageAndDb(unittest.TestCase):
@@ -112,6 +119,59 @@ class TestStorageAndDb(unittest.TestCase):
             tt_opts: dict = {}
             _apply_cookie_opts(tt_opts, cookies_file=yt_f, platform="tiktok", tiktok_cookies_file=tt_f)
             self.assertEqual(tt_opts.get("cookiefile"), tt_f)
+
+    def test_ensure_h264_mp4_skips_if_already_h264_and_converts_av1(self):
+        import json
+        from unittest.mock import MagicMock, patch
+
+        with tempfile.TemporaryDirectory() as td:
+            src = os.path.join(td, "clip.mp4")
+            with open(src, "wb") as f:
+                f.write(b"dummy")
+
+            # Already h264 + aac -> no ffmpeg call
+            probe_ok = MagicMock(
+                returncode=0,
+                stdout=json.dumps({
+                    "streams": [
+                        {"codec_type": "video", "codec_name": "h264", "pix_fmt": "yuv420p"},
+                        {"codec_type": "audio", "codec_name": "aac"},
+                    ]
+                }),
+            )
+            with patch("storage.subprocess.run", return_value=probe_ok) as run_mock:
+                out_p, out_ext = ensure_h264_mp4(src, "mp4")
+                self.assertEqual(out_p, src)
+                self.assertEqual(out_ext, "mp4")
+                self.assertEqual(run_mock.call_count, 1)
+
+            # AV1 -> triggers ffmpeg libx264 conversion
+            probe_av1 = MagicMock(
+                returncode=0,
+                stdout=json.dumps({
+                    "streams": [
+                        {"codec_type": "video", "codec_name": "av1", "pix_fmt": "yuv420p"},
+                        {"codec_type": "audio", "codec_name": "aac"},
+                    ]
+                }),
+            )
+            out_h264 = os.path.join(td, "clip_h264.mp4")
+
+            def fake_run(cmd, **kwargs):
+                if cmd[0] == "ffprobe":
+                    return probe_av1
+                with open(out_h264, "wb") as f:
+                    f.write(b"converted")
+                return MagicMock(returncode=0)
+
+            with patch("storage.subprocess.run", side_effect=fake_run) as run_mock2:
+                out_p, out_ext = ensure_h264_mp4(src, "mp4")
+                self.assertEqual(out_p, out_h264)
+                self.assertEqual(out_ext, "mp4")
+                self.assertEqual(run_mock2.call_count, 2)
+                ffmpeg_cmd = run_mock2.call_args_list[1][0][0]
+                self.assertIn("libx264", ffmpeg_cmd)
+                self.assertIn("yuv420p", ffmpeg_cmd)
 
 
 if __name__ == "__main__":

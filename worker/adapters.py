@@ -297,12 +297,12 @@ def list_source_items(
 
 
 QUALITY_FORMATS: dict[str, str] = {
-    "best": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-    "fast_mp4": "best[ext=mp4][height<=720]/best[ext=mp4]/bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best",
-    "1080p": "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
-    "720p": "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best",
-    "480p": "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best",
-    "360p": "best[height<=360][ext=mp4]/bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/best",
+    "best": "bestvideo[vcodec^=avc][ext=mp4]+bestaudio[acodec^=mp4a]/best[vcodec^=avc][ext=mp4]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+    "fast_mp4": "best[vcodec^=avc][ext=mp4][height<=720]/best[vcodec^=avc][ext=mp4]/best[ext=mp4][height<=720]/best[ext=mp4]/best",
+    "1080p": "bestvideo[height<=1080][vcodec^=avc][ext=mp4]+bestaudio[acodec^=mp4a]/best[height<=1080][vcodec^=avc][ext=mp4]/bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
+    "720p": "bestvideo[height<=720][vcodec^=avc][ext=mp4]+bestaudio[acodec^=mp4a]/best[height<=720][vcodec^=avc][ext=mp4]/bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best",
+    "480p": "bestvideo[height<=480][vcodec^=avc][ext=mp4]+bestaudio[acodec^=mp4a]/best[height<=480][vcodec^=avc][ext=mp4]/bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best",
+    "360p": "best[height<=360][vcodec^=avc][ext=mp4]/best[height<=360][ext=mp4]/bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/best",
 }
 
 
