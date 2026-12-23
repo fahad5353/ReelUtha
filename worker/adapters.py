@@ -454,17 +454,65 @@ def _detect_single_platform(url: str) -> str:
     raise ValueError("Only YouTube, Instagram, and TikTok video links are supported.")
 
 
-def inspect_single_video(url: str) -> dict:
+def inspect_single_video(
+    url: str,
+    cookies_file: str = "",
+    cookies_browser: str = "",
+    tiktok_cookies_file: str = "",
+) -> dict:
+    import os
+
     clean_url = url.strip()
     if not clean_url.startswith(("http://", "https://")):
         clean_url = "https://" + clean_url
     platform = _detect_single_platform(clean_url)
 
-    opts = {"quiet": True, "no_warnings": True, "noplaylist": True}
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(clean_url, download=False)
+    has_cookies = bool(
+        cookies_browser
+        or (platform == "youtube" and cookies_file and os.path.isfile(cookies_file))
+        or (platform == "tiktok" and tiktok_cookies_file and os.path.isfile(tiktok_cookies_file))
+    )
+    if platform == "youtube":
+        client_attempts = [["web", "mweb"], ["tv_embedded"], None] if has_cookies else [["android_vr", "ios"], ["tv_embedded", "web"], None]
+    else:
+        client_attempts = [None]
+
+    info = None
+    last_err: Exception | None = None
+    for clients in client_attempts:
+        opts: dict = {"quiet": True, "no_warnings": True, "noplaylist": True}
+        if clients is not None:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        if platform == "tiktok":
+            try:
+                from yt_dlp.networking.impersonate import ImpersonateTarget
+                opts["impersonate"] = ImpersonateTarget.from_str("chrome")
+            except Exception:
+                pass
+        _apply_cookie_opts(
+            opts,
+            cookies_file=cookies_file,
+            cookies_browser=cookies_browser,
+            platform=platform,
+            tiktok_cookies_file=tiktok_cookies_file,
+        )
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(clean_url, download=False)
+            if info:
+                break
+        except Exception as ex:
+            last_err = ex
+            msg = str(ex).lower()
+            if platform == "youtube" and any(
+                tok in msg for tok in ("403", "forbidden", "sign in", "requested format", "not available")
+            ):
+                continue
+            raise
 
     if not info:
+        if last_err:
+            raise last_err
         raise RuntimeError("Could not read video information.")
 
     media_id = str(info.get("id") or "video")
@@ -545,30 +593,83 @@ def inspect_single_video(url: str) -> dict:
     }
 
 
-def download_single_video_quality(url: str, format_id: str, has_audio: bool, media_id: str, staging_dir: str, on_progress=None) -> tuple[str, str]:
+def download_single_video_quality(
+    url: str,
+    format_id: str,
+    has_audio: bool,
+    media_id: str,
+    staging_dir: str,
+    on_progress=None,
+    cookies_file: str = "",
+    cookies_browser: str = "",
+    tiktok_cookies_file: str = "",
+) -> tuple[str, str]:
     import os
 
+    platform = _detect_single_platform(url)
     fmt = format_id if (has_audio or format_id == "best") else f"{format_id}+bestaudio[ext=m4a]/{format_id}+bestaudio/{format_id}"
     out_tmpl = os.path.join(staging_dir, f"single_{media_id}.%(ext)s")
-    opts = {
-        "quiet": True,
-        "no_warnings": True,
-        "noplaylist": True,
-        "format": fmt,
-        "merge_output_format": "mp4",
-        "outtmpl": out_tmpl,
-        "retries": 2,
-        "progress_hooks": [_make_progress_hook(on_progress)],
-    }
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        fn = ydl.prepare_filename(info)
-        if not os.path.exists(fn):
-            mp4_fn = os.path.splitext(fn)[0] + ".mp4"
-            if os.path.exists(mp4_fn):
-                fn = mp4_fn
-        if not os.path.exists(fn):
-            raise RuntimeError("Downloaded file not found.")
-        ext = os.path.splitext(fn)[1].lstrip(".") or "mp4"
-        return fn, ext
+    has_cookies = bool(
+        cookies_browser
+        or (platform == "youtube" and cookies_file and os.path.isfile(cookies_file))
+        or (platform == "tiktok" and tiktok_cookies_file and os.path.isfile(tiktok_cookies_file))
+    )
+    if platform == "youtube":
+        client_profiles = (
+            [(["web", "mweb"], fmt), (["tv_embedded"], fmt), (None, "bestvideo+bestaudio/best")]
+            if has_cookies
+            else [(["android_vr", "ios"], fmt), (["tv_embedded", "web"], fmt), (None, "bestvideo+bestaudio/best")]
+        )
+    else:
+        client_profiles = [(None, fmt)]
+
+    last_err: Exception | None = None
+    for clients, cur_fmt in client_profiles:
+        opts: dict = {
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "format": cur_fmt,
+            "merge_output_format": "mp4",
+            "outtmpl": out_tmpl,
+            "retries": 2,
+            "progress_hooks": [_make_progress_hook(on_progress)],
+        }
+        if clients is not None:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        if platform == "tiktok":
+            try:
+                from yt_dlp.networking.impersonate import ImpersonateTarget
+                opts["impersonate"] = ImpersonateTarget.from_str("chrome")
+            except Exception:
+                pass
+        _apply_cookie_opts(
+            opts,
+            cookies_file=cookies_file,
+            cookies_browser=cookies_browser,
+            platform=platform,
+            tiktok_cookies_file=tiktok_cookies_file,
+        )
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                fn = ydl.prepare_filename(info)
+                if not os.path.exists(fn):
+                    mp4_fn = os.path.splitext(fn)[0] + ".mp4"
+                    if os.path.exists(mp4_fn):
+                        fn = mp4_fn
+                if not os.path.exists(fn):
+                    raise RuntimeError("Downloaded file not found.")
+                ext = os.path.splitext(fn)[1].lstrip(".") or "mp4"
+                return fn, ext
+        except Exception as ex:
+            last_err = ex
+            msg = str(ex).lower()
+            if platform == "youtube" and any(
+                tok in msg for tok in ("403", "forbidden", "sign in", "requested format", "not available")
+            ):
+                continue
+            raise
+    assert last_err is not None
+    raise last_err
 

@@ -67,7 +67,12 @@ def main() -> None:
                     db.set_setting("single_output_folder", params["outputFolder"])
                     result = db.get_full_state(latest_progress)
                 elif method == "inspect_single_video":
-                    result = inspect_single_video(params["url"])
+                    result = inspect_single_video(
+                        params["url"],
+                        cookies_file=db.get_setting("cookies_file", ""),
+                        cookies_browser=db.get_setting("cookies_browser", ""),
+                        tiktok_cookies_file=db.get_setting("tiktok_cookies_file", ""),
+                    )
                 elif method == "download_single_video":
                     out_folder = params["outputFolder"]
                     if not out_folder or not os.path.isdir(out_folder):
@@ -100,6 +105,9 @@ def main() -> None:
                             params["mediaId"],
                             staging_dir,
                             on_progress=on_single_progress,
+                            cookies_file=db.get_setting("cookies_file", ""),
+                            cookies_browser=db.get_setting("cookies_browser", ""),
+                            tiktok_cookies_file=db.get_setting("tiktok_cookies_file", ""),
                         )
                         ok, probe_err = verify_media_ffprobe(staging_file)
                         if not ok:
