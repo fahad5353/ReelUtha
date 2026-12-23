@@ -129,15 +129,19 @@ def build_single_final_path(
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".webm", ".mov", ".m4v"}
 
 
-def clean_old_videos_in_dir(target_dir: Path) -> None:
+def clean_old_videos_in_dir(target_dir: Path, keep_files: set[Path] | None = None) -> None:
     """
-    Remove previously downloaded video files in `target_dir` before placing new videos.
+    Remove previously downloaded video files in `target_dir` after new videos are saved,
+    preserving any files in `keep_files`.
     """
     if not target_dir.exists() or not target_dir.is_dir():
         return
+    keep_resolved = {p.resolve() for p in (keep_files or set())}
     for entry in target_dir.iterdir():
         if entry.is_file() and entry.suffix.lower() in VIDEO_EXTENSIONS:
             try:
+                if entry.resolve() in keep_resolved:
+                    continue
                 entry.unlink()
             except OSError:
                 pass

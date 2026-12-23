@@ -70,7 +70,14 @@ class DownloadRunner:
                 if not group:
                     continue
                 main_src = group["sources"][0]
-                group_display = main_src["nickname"].strip() or f"@{main_src['handle']}"
+                profile_name = main_src["nickname"].strip() or f"@{main_src['handle']}"
+                custom_names = main_src.get("customGroupNames") or []
+                if custom_names:
+                    group_display = custom_names[0]
+                    profile_subfolder = profile_name
+                else:
+                    group_display = profile_name
+                    profile_subfolder = ""
 
                 self.emit_progress({
                     "running": True,
@@ -90,6 +97,7 @@ class DownloadRunner:
                     total_saved,
                     total_target,
                     quality=quality,
+                    profile_subfolder=profile_subfolder,
                     cookies_file=cookies_file,
                     tiktok_cookies_file=tiktok_cookies_file,
                     cookies_browser=cookies_browser,
@@ -391,7 +399,7 @@ class DownloadRunner:
         saved_new_per_source: dict[int, int] = {}
         saved_older_per_source: dict[int, int] = {}
         downloaded_notes: list[str] = []
-        cleaned_dirs: set[str] = set()
+        saved_paths_by_dir: dict[Any, set[Any]] = {}
         last_dl_error = ""
 
         with tempfile.TemporaryDirectory(prefix="reelutha_") as staging_dir:
@@ -461,11 +469,8 @@ class DownloadRunner:
                         ext=ext,
                         subfolder_name=profile_subfolder,
                     )
-                    dir_key = str(final_path.parent)
-                    if dir_key not in cleaned_dirs:
-                        clean_old_videos_in_dir(final_path.parent)
-                        cleaned_dirs.add(dir_key)
                     atomic_move_to_final(staging_file, final_path)
+                    saved_paths_by_dir.setdefault(final_path.parent, set()).add(final_path)
 
                     self.db.record_download(
                         platform=item.platform,
@@ -503,6 +508,10 @@ class DownloadRunner:
                 except Exception as ex:
                     self.db.release_reservation(item.platform, item.media_id)
                     last_dl_error = str(ex)
+
+        # Remove old videos only AFTER new videos have been saved into the folder
+        for target_dir, keep_paths in saved_paths_by_dir.items():
+            clean_old_videos_in_dir(target_dir, keep_files=keep_paths)
 
         # Update per-source partial/breakdown status cleanly
         for s in sources:

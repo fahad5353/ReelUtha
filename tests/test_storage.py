@@ -74,11 +74,14 @@ class TestStorageAndDb(unittest.TestCase):
             from pathlib import Path
             p_dir = Path(td)
             old_mp4 = p_dir / "old_video.mp4"
+            new_mp4 = p_dir / "new_video.mp4"
             keep_txt = p_dir / "notes.txt"
             old_mp4.write_bytes(b"old")
+            new_mp4.write_bytes(b"new")
             keep_txt.write_text("keep")
-            clean_old_videos_in_dir(p_dir)
+            clean_old_videos_in_dir(p_dir, keep_files={new_mp4})
             self.assertFalse(old_mp4.exists())
+            self.assertTrue(new_mp4.exists())
             self.assertTrue(keep_txt.exists())
 
     def test_error_history_preserves_older_runs_newest_first(self):
