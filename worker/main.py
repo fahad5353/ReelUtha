@@ -113,6 +113,15 @@ def main() -> None:
                         ok, probe_err = verify_media_ffprobe(staging_file)
                         if not ok:
                             raise RuntimeError(probe_err)
+                        emit_progress({
+                            "running": True,
+                            "currentGroup": "Single Video",
+                            "currentItem": params["title"][:60],
+                            "completed": 0,
+                            "total": 1,
+                            "percent": 99,
+                            "speed": "Checking H.264...",
+                        })
                         staging_file, ext = ensure_h264_mp4(staging_file, ext)
                         sha = compute_sha256(staging_file)
                         final_path = build_single_final_path(

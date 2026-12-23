@@ -323,7 +323,12 @@ def _make_progress_hook(on_progress):
             else:
                 frag_idx = d.get("fragment_index") or 0
                 frag_cnt = d.get("fragment_count") or 0
-                pct = min(99, int(frag_idx * 100 / frag_cnt)) if frag_cnt > 0 else 0
+                if frag_cnt > 0:
+                    pct = min(99, int(frag_idx * 100 / frag_cnt))
+                elif downloaded > 0:
+                    pct = min(90, max(5, (state["last_pct"] if state["last_pct"] > 0 else 0) + 4))
+                else:
+                    pct = 0
             now = time.monotonic()
             if pct != state["last_pct"] or (now - state["last_emit"]) >= 0.35:
                 state["last_pct"] = pct
@@ -355,16 +360,24 @@ def download_media_to_staging(
     out_tmpl = os.path.join(staging_dir, f"{item.platform}_{item.media_id}.%(ext)s")
     has_cookies = bool(cookies_browser or (cookies_file and os.path.isfile(cookies_file)))
     if item.platform == "youtube":
-        client_profiles = (
-            [(["web", "mweb"], fmt), (["tv_embedded"], fmt), (None, "bestvideo+bestaudio/best")]
-            if has_cookies
-            else [(["android_vr", "ios"], fmt), (["tv_embedded", "web"], fmt), (None, "bestvideo+bestaudio/best")]
-        )
+        if has_cookies:
+            client_profiles = [
+                (["web", "mweb"], fmt, True),
+                (["tv_embedded"], fmt, True),
+                (None, "bestvideo[vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo+bestaudio/best", True),
+                (["android_vr", "ios"], fmt, False),
+            ]
+        else:
+            client_profiles = [
+                (["android_vr", "ios"], fmt, False),
+                (["tv_embedded", "web"], fmt, False),
+                (None, "bestvideo[vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo+bestaudio/best", False),
+            ]
     else:
-        client_profiles = [(None, fmt)]
+        client_profiles = [(None, fmt, True)]
 
     last_err: Exception | None = None
-    for clients, cur_fmt in client_profiles:
+    for clients, cur_fmt, use_cookies in client_profiles:
         opts: dict = {
             "quiet": True,
             "no_warnings": True,
@@ -384,13 +397,14 @@ def download_media_to_staging(
                 opts["impersonate"] = ImpersonateTarget.from_str("chrome")
             except Exception:
                 pass
-        _apply_cookie_opts(
-            opts,
-            cookies_file,
-            cookies_browser,
-            platform=item.platform,
-            tiktok_cookies_file=tiktok_cookies_file,
-        )
+        if use_cookies:
+            _apply_cookie_opts(
+                opts,
+                cookies_file,
+                cookies_browser,
+                platform=item.platform,
+                tiktok_cookies_file=tiktok_cookies_file,
+            )
 
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
@@ -473,13 +487,25 @@ def inspect_single_video(
         or (platform == "tiktok" and tiktok_cookies_file and os.path.isfile(tiktok_cookies_file))
     )
     if platform == "youtube":
-        client_attempts = [["web", "mweb"], ["tv_embedded"], None] if has_cookies else [["android_vr", "ios"], ["tv_embedded", "web"], None]
+        if has_cookies:
+            client_attempts = [
+                (["web", "mweb"], True),
+                (["tv_embedded"], True),
+                (None, True),
+                (["android_vr", "ios"], False),
+            ]
+        else:
+            client_attempts = [
+                (["android_vr", "ios"], False),
+                (["tv_embedded", "web"], False),
+                (None, False),
+            ]
     else:
-        client_attempts = [None]
+        client_attempts = [(None, True)]
 
     info = None
     last_err: Exception | None = None
-    for clients in client_attempts:
+    for clients, use_cookies in client_attempts:
         opts: dict = {"quiet": True, "no_warnings": True, "noplaylist": True}
         if clients is not None:
             opts["extractor_args"] = {"youtube": {"player_client": clients}}
@@ -489,13 +515,14 @@ def inspect_single_video(
                 opts["impersonate"] = ImpersonateTarget.from_str("chrome")
             except Exception:
                 pass
-        _apply_cookie_opts(
-            opts,
-            cookies_file=cookies_file,
-            cookies_browser=cookies_browser,
-            platform=platform,
-            tiktok_cookies_file=tiktok_cookies_file,
-        )
+        if use_cookies:
+            _apply_cookie_opts(
+                opts,
+                cookies_file=cookies_file,
+                cookies_browser=cookies_browser,
+                platform=platform,
+                tiktok_cookies_file=tiktok_cookies_file,
+            )
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(clean_url, download=False)
@@ -615,16 +642,24 @@ def download_single_video_quality(
         or (platform == "tiktok" and tiktok_cookies_file and os.path.isfile(tiktok_cookies_file))
     )
     if platform == "youtube":
-        client_profiles = (
-            [(["web", "mweb"], fmt), (["tv_embedded"], fmt), (None, "bestvideo+bestaudio/best")]
-            if has_cookies
-            else [(["android_vr", "ios"], fmt), (["tv_embedded", "web"], fmt), (None, "bestvideo+bestaudio/best")]
-        )
+        if has_cookies:
+            client_profiles = [
+                (["web", "mweb"], fmt, True),
+                (["tv_embedded"], fmt, True),
+                (None, "bestvideo[vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo+bestaudio/best", True),
+                (["android_vr", "ios"], fmt, False),
+            ]
+        else:
+            client_profiles = [
+                (["android_vr", "ios"], fmt, False),
+                (["tv_embedded", "web"], fmt, False),
+                (None, "bestvideo[vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo+bestaudio/best", False),
+            ]
     else:
-        client_profiles = [(None, fmt)]
+        client_profiles = [(None, fmt, True)]
 
     last_err: Exception | None = None
-    for clients, cur_fmt in client_profiles:
+    for clients, cur_fmt, use_cookies in client_profiles:
         opts: dict = {
             "quiet": True,
             "no_warnings": True,
@@ -643,13 +678,14 @@ def download_single_video_quality(
                 opts["impersonate"] = ImpersonateTarget.from_str("chrome")
             except Exception:
                 pass
-        _apply_cookie_opts(
-            opts,
-            cookies_file=cookies_file,
-            cookies_browser=cookies_browser,
-            platform=platform,
-            tiktok_cookies_file=tiktok_cookies_file,
-        )
+        if use_cookies:
+            _apply_cookie_opts(
+                opts,
+                cookies_file=cookies_file,
+                cookies_browser=cookies_browser,
+                platform=platform,
+                tiktok_cookies_file=tiktok_cookies_file,
+            )
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=True)

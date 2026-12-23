@@ -65,7 +65,9 @@ export function App() {
     });
     const unsub = bridge.onProgress((progress: DownloadProgress) => {
       setState((prev) => (prev ? { ...prev, progress } : prev));
-      if (!progress.running) {
+      if (progress.running) {
+        setToast('');
+      } else {
         setRunLock(false);
         if (progress.message) setToast(progress.message);
         void bridge.getState().then((fresh) => syncState(fresh));
@@ -73,6 +75,12 @@ export function App() {
     });
     return unsub;
   }, [bridge, syncState]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(''), 60000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const handleChooseFolder = async () => {
     const picked = await bridge.chooseFolder();
@@ -357,7 +365,7 @@ export function App() {
       </header>
 
       <div
-        className={`toast ${toast.startsWith('All videos downloaded') ? 'success' : ''}`}
+        className={`toast ${toast.startsWith('All videos downloaded') || toast.startsWith('Saved') ? 'success' : ''}`}
         role="status"
       >
         {toast}
