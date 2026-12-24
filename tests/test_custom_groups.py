@@ -145,6 +145,61 @@ class TestCustomGroups(unittest.TestCase):
             self.assertTrue(all(h["sourceHandle"] == "first" for h in st2["history"]))
             db.conn.close()
 
+    def test_disabled_profile_is_skipped_and_preserves_data(self):
+        with tempfile.TemporaryDirectory() as td:
+            db_path = os.path.join(td, "dis.db")
+            out_dir = os.path.join(td, "out")
+            os.makedirs(out_dir, exist_ok=True)
+            db = Database(db_path)
+
+            g1 = db.add_main_profile("https://www.youtube.com/@keep/shorts", "youtube", "Shorts", "keep", "Keep")
+            g2 = db.add_main_profile("https://www.youtube.com/@paused/shorts", "youtube", "Shorts", "paused", "Paused")
+            cid = db.create_custom_group("Batch")
+            db.set_custom_group_profiles(cid, [g1, g2])
+
+            paused_src_id = db.get_full_state()["groups"][1]["sources"][0]["id"]
+            db.conn.execute("UPDATE sources SET last_scan_ts = 1700001234 WHERE id = ?", (paused_src_id,))
+            db.conn.commit()
+            db.set_source_enabled(paused_src_id, False)
+
+            scanned_handles = []
+
+            def fake_list(src, limit=25, **kwargs):
+                scanned_handles.append(src["handle"])
+                return [
+                    MediaItem(
+                        platform=src["platform"],
+                        media_id=f"{src['handle']}_1",
+                        canonical_url=f"https://www.youtube.com/shorts/{src['handle']}_1",
+                        title=f"Clip {src['handle']}",
+                        publish_ts=1700005000,
+                        source_id=src["id"],
+                        source_position=src["position"],
+                        source_handle=src["handle"],
+                        source_tab=src["tab"],
+                    )
+                ]
+
+            def fake_dl(item, staging_dir, on_progress=None, **kwargs):
+                p = os.path.join(staging_dir, f"{item.media_id}.mp4")
+                with open(p, "wb") as f:
+                    f.write(item.media_id.encode("utf-8"))
+                return p, "mp4"
+
+            with patch("downloader.list_source_items", side_effect=fake_list), \
+                 patch("downloader.download_media_to_staging", side_effect=fake_dl), \
+                 patch("downloader.verify_media_ffprobe", return_value=(True, "")):
+                runner = DownloadRunner(db, lambda *_: None)
+                res_cg = runner.run_custom_groups([cid], qty=1, output_folder=out_dir)
+                res_pg = runner.run_groups([g2], qty=1, output_folder=out_dir)
+
+            self.assertEqual(res_cg["completed"], 1)
+            self.assertEqual(res_pg["completed"], 0)
+            self.assertEqual(scanned_handles, ["keep"])
+            ts_row = db.conn.execute("SELECT last_scan_ts FROM sources WHERE id = ?", (paused_src_id,)).fetchone()
+            self.assertEqual(ts_row["last_scan_ts"], 1700001234)
+            db.conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

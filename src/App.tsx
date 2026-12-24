@@ -321,6 +321,27 @@ export function App() {
     });
   }, []);
 
+  const renderEnableToggle = (src: SourceAccount) => {
+    const isEnabled = src.enabled !== false;
+    return (
+      <button
+        type="button"
+        className="open-ext"
+        disabled={isRunning}
+        title={isEnabled ? 'Disable profile (pause downloads)' : 'Profile disabled — click to enable'}
+        aria-label={isEnabled ? `Disable ${displayName(src)}` : `Enable ${displayName(src)}`}
+        style={isEnabled ? undefined : { color: '#f56921', borderColor: 'rgba(245,105,33,0.5)' }}
+        onClick={async () => {
+          const fresh = await bridge.setSourceEnabled(src.id, !isEnabled);
+          syncState(fresh);
+          setToast(`${displayName(src)} ${!isEnabled ? 'enabled' : 'disabled'}.`);
+        }}
+      >
+        <UiIcon name={isEnabled ? 'pause' : 'play'} size={13} />
+      </button>
+    );
+  };
+
   const renderQtyStepper = (src: SourceAccount) => {
     const q = src.qty ?? 1;
     return (
@@ -624,7 +645,7 @@ export function App() {
                   const isChecked = selected.has(g.id);
 
                   return (
-                    <div className="group" key={g.id}>
+                    <div className="group" key={g.id} style={main.enabled === false ? { opacity: 0.58 } : undefined}>
                       <div className="account">
                         <input
                           type="checkbox"
@@ -678,18 +699,22 @@ export function App() {
                         {main.lastTitle && <div className="caption">{main.lastTitle}</div>}
                         <span
                           className={`state ${
-                            (isRunning && progress.groupId === g.id) ||
-                            main.lastStatus?.includes('New') ||
-                            main.lastStatus?.includes('Latest') ||
-                            main.lastStatus?.includes('Older') ||
-                            main.lastStatus?.includes('Recent')
-                              ? 'fresh'
-                              : ''
+                            main.enabled === false
+                              ? ''
+                              : (isRunning && progress.groupId === g.id) ||
+                                main.lastStatus?.includes('New') ||
+                                main.lastStatus?.includes('Latest') ||
+                                main.lastStatus?.includes('Older') ||
+                                main.lastStatus?.includes('Recent')
+                                ? 'fresh'
+                                : ''
                           }`}
                         >
-                          {isRunning && progress.groupId === g.id
-                            ? `Downloading ${progress.percent ?? 0}%`
-                            : main.lastStatus || 'Ready'}
+                          {main.enabled === false
+                            ? 'Disabled'
+                            : isRunning && progress.groupId === g.id
+                              ? `Downloading ${progress.percent ?? 0}%`
+                              : main.lastStatus || 'Ready'}
                         </span>
 
                         <button
@@ -708,6 +733,8 @@ export function App() {
                         </button>
 
                         {g.mode === 'all_sources' && renderQtyStepper(main)}
+
+                        {renderEnableToggle(main)}
 
                         <button
                           type="button"
@@ -1007,7 +1034,7 @@ export function App() {
                     const pgMain = pg.sources[0];
                     const pgSubs = pg.sources.slice(1);
                     return (
-                      <div className="group" key={pg.id}>
+                      <div className="group" key={pg.id} style={pgMain.enabled === false ? { opacity: 0.58 } : undefined}>
                         <div className="account">
                           <div className="person">
                             <PlatformBadge platform={pgMain.platform} />
@@ -1025,8 +1052,13 @@ export function App() {
                               </small>
                             </div>
                           </div>
-                          {pgMain.lastStatus && <span className="state fresh">{pgMain.lastStatus}</span>}
+                          {pgMain.enabled === false ? (
+                            <span className="state">Disabled</span>
+                          ) : (
+                            pgMain.lastStatus && <span className="state fresh">{pgMain.lastStatus}</span>
+                          )}
                           {renderQtyStepper(pgMain)}
+                          {renderEnableToggle(pgMain)}
                           <button
                             type="button"
                             className="open-ext"

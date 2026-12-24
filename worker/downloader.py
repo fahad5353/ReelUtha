@@ -70,9 +70,11 @@ class DownloadRunner:
                 if self.stop_event.is_set():
                     break
                 group = group_map.get(gid)
-                if not group:
+                if not group or not group.get("sources"):
                     continue
                 main_src = group["sources"][0]
+                if not main_src.get("enabled", True):
+                    continue
                 profile_name = main_src["nickname"].strip() or f"@{main_src['handle']}"
                 custom_names = main_src.get("customGroupNames") or []
                 if custom_names:
@@ -156,7 +158,11 @@ class DownloadRunner:
         state_snapshot = self.db.get_full_state()
         cg_map = {cg["id"]: cg for cg in state_snapshot.get("customGroups", [])}
         total_target = sum(
-            sum(max(1, int(pg["sources"][0].get("qty") or qty)) for pg in cg_map[cid].get("profileGroups", []))
+            sum(
+                max(1, int(pg["sources"][0].get("qty") or qty))
+                for pg in cg_map[cid].get("profileGroups", [])
+                if pg.get("sources") and pg["sources"][0].get("enabled", True)
+            )
             for cid in custom_group_ids
             if cid in cg_map
         )
@@ -166,7 +172,11 @@ class DownloadRunner:
                 if self.stop_event.is_set():
                     break
                 cg = cg_map.get(cid)
-                pgs = cg.get("profileGroups", []) if cg else []
+                pgs = [
+                    pg
+                    for pg in (cg.get("profileGroups", []) if cg else [])
+                    if pg.get("sources") and pg["sources"][0].get("enabled", True)
+                ]
                 if not cg or not pgs:
                     continue
                 group_saved = 0
@@ -248,15 +258,16 @@ class DownloadRunner:
         gid = group["id"]
         group_mode = group.get("mode", "latest_n")
         all_sources = group["sources"]
-        sources = [s for s in all_sources if s.get("enabled", True)] if group_mode == "all_sources" else all_sources
+        sources = [s for s in all_sources if s.get("enabled", True)]
         sources_items: list[tuple[int, list[MediaItem], list[MediaItem]]] = []
         scan_error: tuple[str, str, str, str] | None = None
 
         if not sources:
-            self.db.set_group_error(
-                gid, group_display, all_sources[0]["handle"], all_sources[0]["tab"],
-                "No profiles selected in this group.", "empty", run_id=run_id, run_at=run_at,
-            )
+            if group_mode == "all_sources":
+                self.db.set_group_error(
+                    gid, group_display, all_sources[0]["handle"], all_sources[0]["tab"],
+                    "No profiles selected in this group.", "empty", run_id=run_id, run_at=run_at,
+                )
             return 0
 
         for src in sources:
