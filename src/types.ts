@@ -58,6 +58,7 @@ export interface HistoryItem {
 export interface AppSettings {
   outputFolder: string;
   singleOutputFolder: string;
+  bulkOutputFolder?: string;
   downloadQuality?: string;
   cookiesFile?: string;
   tiktokCookiesFile?: string;

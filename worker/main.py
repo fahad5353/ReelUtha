@@ -67,6 +67,19 @@ def main() -> None:
                 elif method == "set_single_output_folder":
                     db.set_setting("single_output_folder", params["outputFolder"])
                     result = db.get_full_state(latest_progress)
+                elif method == "set_bulk_output_folder":
+                    db.set_setting("bulk_output_folder", params["outputFolder"])
+                    result = db.get_full_state(latest_progress)
+                elif method == "download_bulk_reels":
+                    bulk_res = runner.run_bulk_links(
+                        list(params.get("urls") or []),
+                        params["outputFolder"],
+                    )
+                    result = {
+                        "state": db.get_full_state(bulk_res["progress"]),
+                        "saved": bulk_res["saved"],
+                        "failed": bulk_res["failed"],
+                    }
                 elif method == "inspect_single_video":
                     result = inspect_single_video(
                         params["url"],

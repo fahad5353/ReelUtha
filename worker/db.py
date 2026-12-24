@@ -602,6 +602,7 @@ class Database:
         settings = {
             "outputFolder": self.get_setting("output_folder", ""),
             "singleOutputFolder": self.get_setting("single_output_folder", ""),
+            "bulkOutputFolder": self.get_setting("bulk_output_folder", ""),
             "downloadQuality": self.get_setting("download_quality", "best"),
             "cookiesFile": self.get_setting("cookies_file", ""),
             "tiktokCookiesFile": self.get_setting("tiktok_cookies_file", ""),

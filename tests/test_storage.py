@@ -173,6 +173,51 @@ class TestStorageAndDb(unittest.TestCase):
                 self.assertIn("libx264", ffmpeg_cmd)
                 self.assertIn("yuv420p", ffmpeg_cmd)
 
+    def test_bulk_links_downloads_sequentially_into_bulk_folder(self):
+        from unittest.mock import patch
+        from downloader import DownloadRunner
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Database(os.path.join(td, "bulk.db"))
+            bulk_dir = os.path.join(td, "bulk_out")
+            os.makedirs(bulk_dir, exist_ok=True)
+            db.set_setting("bulk_output_folder", bulk_dir)
+            db.set_setting("download_quality", "720p")
+
+            def fake_inspect(url, **kwargs):
+                vid = "v1" if "one" in url else "v2"
+                return {
+                    "platform": "youtube",
+                    "mediaId": vid,
+                    "title": f"Bulk {vid}",
+                    "handle": "creator",
+                    "canonicalUrl": url,
+                    "duration": 10,
+                    "options": [],
+                }
+
+            seen_qualities = []
+
+            def fake_dl(item, staging_dir, on_progress=None, quality="best", **kwargs):
+                seen_qualities.append(quality)
+                p = os.path.join(staging_dir, f"{item.media_id}.mp4")
+                with open(p, "wb") as f:
+                    f.write(item.media_id.encode("utf-8"))
+                return p, "mp4"
+
+            with patch("downloader.inspect_single_video", side_effect=fake_inspect), \
+                 patch("downloader.download_media_to_staging", side_effect=fake_dl), \
+                 patch("downloader.verify_media_ffprobe", return_value=(True, "")):
+                runner = DownloadRunner(db, lambda *_: None)
+                res = runner.run_bulk_links(["https://youtu.be/one", "https://youtu.be/two"], bulk_dir)
+
+            self.assertEqual(res["saved"], 2)
+            self.assertEqual(len(res["failed"]), 0)
+            self.assertEqual(seen_qualities, ["720p", "720p"])
+            self.assertTrue(os.path.exists(os.path.join(bulk_dir, "Bulk v1.mp4")))
+            self.assertTrue(os.path.exists(os.path.join(bulk_dir, "Bulk v2.mp4")))
+            db.conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

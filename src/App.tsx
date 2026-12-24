@@ -5,7 +5,7 @@ import { HeroCenter, PlatformBadge, ReelUthaLogo, UiIcon } from './components/Ic
 import type { AppState, DownloadProgress, ProfileGroup, SingleVideoInfo, SourceAccount, VideoFormatOption } from './types';
 import { displayName, parseProfileUrl, validateNickname } from './utils/profileUrl';
 
-type ActiveTab = 'Profiles' | 'Groups' | 'Single' | 'Errors' | 'History';
+type ActiveTab = 'Profiles' | 'Groups' | 'Single' | 'Bulk' | 'Errors' | 'History';
 
 export function App() {
   const bridge = getBridge();
@@ -29,6 +29,9 @@ export function App() {
   const [singleInfo, setSingleInfo] = useState<SingleVideoInfo | null>(null);
   const [singleError, setSingleError] = useState('');
   const [singleSavedPath, setSingleSavedPath] = useState('');
+  const [bulkUrlsText, setBulkUrlsText] = useState('');
+  const [bulkError, setBulkError] = useState('');
+  const [bulkResult, setBulkResult] = useState<{ saved: number; failed: { url: string; reason: string }[] } | null>(null);
   const [selectedCustomGroups, setSelectedCustomGroups] = useState<Set<number>>(new Set());
   const [selectedErrorGroupIds, setSelectedErrorGroupIds] = useState<Set<number>>(new Set());
   const [customGroupNameDraft, setCustomGroupNameDraft] = useState('');
@@ -97,6 +100,49 @@ export function App() {
       const fresh = await bridge.getState();
       syncState(fresh);
       setToast(`Single video folder set to ${picked}`);
+    }
+  };
+
+  const handleChooseBulkFolder = async () => {
+    const picked = await bridge.chooseBulkFolder();
+    if (picked) {
+      const fresh = await bridge.getState();
+      syncState(fresh);
+      setToast(`Bulk reels folder set to ${picked}`);
+    }
+  };
+
+  const handleDownloadBulk = async () => {
+    if (!state || runLock || state.progress.running) return;
+    if (!state.settings.bulkOutputFolder) {
+      setBulkError('Choose a bulk reels folder first.');
+      return;
+    }
+    const urls = bulkUrlsText
+      .split(/[\r\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (urls.length === 0) {
+      setBulkError('Paste at least one video or reel link.');
+      return;
+    }
+    setRunLock(true);
+    setBulkError('');
+    setBulkResult(null);
+    setToast('');
+    try {
+      const res = await bridge.downloadBulkReels(urls, state.settings.bulkOutputFolder);
+      syncState(res.state);
+      setBulkResult({ saved: res.saved, failed: res.failed });
+      if (res.failed.length === 0 && res.saved > 0) {
+        setToast(`All videos downloaded (${res.saved})`);
+      } else {
+        setToast(`Saved ${res.saved} of ${urls.length} videos.`);
+      }
+    } catch (ex) {
+      setBulkError(ex instanceof Error ? ex.message : 'Bulk download failed.');
+    } finally {
+      setRunLock(false);
     }
   };
 
@@ -510,6 +556,15 @@ export function App() {
             onClick={() => setTab('Single')}
           >
             Single Video
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'Bulk'}
+            className={`btn ${tab === 'Bulk' ? 'active' : 'lite'}`}
+            onClick={() => setTab('Bulk')}
+          >
+            Bulk Download Reels
           </button>
           <button
             type="button"
@@ -1305,6 +1360,110 @@ export function App() {
                   >
                     Download
                   </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'Bulk' && (
+        <div className="panel-card">
+          <div className="actions" style={{ marginTop: 0 }}>
+            <div>
+              <h2 style={{ margin: 0 }}>Bulk download reels</h2>
+              <small>Uses the quality selected at the top · downloads one by one</small>
+            </div>
+            <button
+              type="button"
+              className="btn folder-btn"
+              style={{ maxWidth: 340 }}
+              onClick={() => void handleChooseBulkFolder()}
+              title={settings.bulkOutputFolder || 'Choose bulk reels folder'}
+            >
+              <UiIcon name="folder" />
+              <div className="folder-text">
+                <small>Bulk reels folder</small>
+                <b>{settings.bulkOutputFolder || 'Choose folder'}</b>
+              </div>
+              <UiIcon name="chevron-down" />
+            </button>
+          </div>
+
+          <div style={{ marginTop: 14 }}>
+            <textarea
+              rows={6}
+              placeholder="Paste multiple video or reel links here (one link per line)"
+              aria-label="Bulk reel links"
+              value={bulkUrlsText}
+              onChange={(e) => setBulkUrlsText(e.target.value)}
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: '1px solid rgba(255,255,255,0.14)',
+                background: 'rgba(0,0,0,0.22)',
+                color: 'inherit',
+                fontFamily: 'inherit',
+                fontSize: 13,
+                resize: 'vertical',
+              }}
+            />
+          </div>
+
+          <div className="actions" style={{ marginTop: 12 }}>
+            <small>
+              {(() => {
+                const count = bulkUrlsText
+                  .split(/[\r\n]+/)
+                  .map((s) => s.trim())
+                  .filter(Boolean).length;
+                return `${count} link${count === 1 ? '' : 's'} ready`;
+              })()}
+            </small>
+            <div className="line">
+              {bulkUrlsText.trim() && (
+                <button
+                  type="button"
+                  className="btn lite"
+                  disabled={isRunning}
+                  onClick={() => {
+                    setBulkUrlsText('');
+                    setBulkError('');
+                    setBulkResult(null);
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn go"
+                disabled={isRunning || !settings.bulkOutputFolder || !bulkUrlsText.trim()}
+                onClick={() => void handleDownloadBulk()}
+              >
+                Download Reels
+              </button>
+            </div>
+          </div>
+
+          {bulkError && <div className="error-text" role="alert" style={{ marginTop: 10 }}>{bulkError}</div>}
+
+          {bulkResult && (
+            <div style={{ marginTop: 12 }}>
+              <div className="summary-tag">
+                Saved {bulkResult.saved} video{bulkResult.saved === 1 ? '' : 's'}
+                {bulkResult.failed.length > 0 ? ` · ${bulkResult.failed.length} failed` : ''}
+              </div>
+              {bulkResult.failed.map((f, i) => (
+                <div className="group" key={`${f.url}-${i}`} style={{ marginTop: 8 }}>
+                  <div className="account">
+                    <div className="person">
+                      <small>{f.url}</small>
+                    </div>
+                  </div>
+                  <div className="error-text">{f.reason}</div>
                 </div>
               ))}
             </div>

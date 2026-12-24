@@ -9,6 +9,7 @@ from adapters import (
     SourceUnreachableError,
     TabMismatchError,
     download_media_to_staging,
+    inspect_single_video,
     list_source_items,
 )
 from db import Database, utc_now_iso
@@ -16,6 +17,7 @@ from selection import MediaItem, classify_source_items, select_group_candidates
 from storage import (
     atomic_move_to_final,
     build_final_path,
+    build_single_final_path,
     clean_old_videos_in_dir,
     compute_sha256,
     ensure_h264_mp4,
@@ -599,3 +601,129 @@ class DownloadRunner:
                 last_exc = ex
         assert last_exc is not None
         raise last_exc
+
+    def run_bulk_links(self, urls: list[str], output_folder: str) -> dict[str, Any]:
+        if self.active:
+            raise RuntimeError("A download run is already in progress.")
+        if not output_folder or not os.path.isdir(output_folder):
+            raise RuntimeError("Choose a valid bulk output folder.")
+
+        clean_urls: list[str] = []
+        seen: set[str] = set()
+        for raw in urls:
+            u = (raw or "").strip()
+            if u and u not in seen:
+                seen.add(u)
+                clean_urls.append(u)
+        if not clean_urls:
+            raise RuntimeError("Paste at least one video or reel link.")
+
+        self.active = True
+        self.stop_event.clear()
+        total = len(clean_urls)
+        saved = 0
+        failed: list[dict[str, str]] = []
+        quality = self.db.get_setting("download_quality", "best")
+        cookies_file = self.db.get_setting("cookies_file", "")
+        tiktok_cookies_file = self.db.get_setting("tiktok_cookies_file", "")
+        cookies_browser = self.db.get_setting("cookies_browser", "")
+
+        try:
+            with tempfile.TemporaryDirectory(prefix="reelutha_bulk_") as staging_dir:
+                for idx, raw_url in enumerate(clean_urls):
+                    if self.stop_event.is_set():
+                        break
+                    base_pct = min(99, int((idx * 100) / total)) if total > 0 else 0
+                    self.emit_progress({
+                        "running": True,
+                        "currentGroup": "Bulk Download Reels",
+                        "currentItem": raw_url[:60],
+                        "completed": saved,
+                        "total": total,
+                        "percent": base_pct,
+                    })
+                    try:
+                        info = inspect_single_video(
+                            raw_url,
+                            cookies_file=cookies_file,
+                            cookies_browser=cookies_browser,
+                            tiktok_cookies_file=tiktok_cookies_file,
+                        )
+                        item = MediaItem(
+                            platform=info["platform"],
+                            media_id=info["mediaId"],
+                            canonical_url=info["canonicalUrl"],
+                            title=info["title"],
+                            publish_ts=0,
+                            source_id=0,
+                            source_position=0,
+                            source_handle=info["handle"],
+                            source_tab="Bulk",
+                            is_new=True,
+                        )
+
+                        def on_bulk_progress(pct: int, spd: str, _idx: int = idx, _title: str = item.title) -> None:
+                            overall = min(99, int(((_idx + (pct / 100.0)) * 100.0) / total)) if total > 0 else pct
+                            self.emit_progress({
+                                "running": True,
+                                "currentGroup": "Bulk Download Reels",
+                                "currentItem": _title[:60],
+                                "completed": saved,
+                                "total": total,
+                                "percent": overall,
+                                "speed": spd,
+                            })
+
+                        staging_file, ext = self._download_with_retries(
+                            item,
+                            staging_dir,
+                            retries=1,
+                            on_progress=on_bulk_progress,
+                            quality=quality,
+                            cookies_file=cookies_file,
+                            cookies_browser=cookies_browser,
+                            tiktok_cookies_file=tiktok_cookies_file,
+                        )
+                        ok, probe_err = verify_media_ffprobe(staging_file)
+                        if not ok:
+                            raise RuntimeError(probe_err)
+                        staging_file, ext = ensure_h264_mp4(staging_file, ext)
+                        sha = compute_sha256(staging_file)
+                        final_path = build_single_final_path(
+                            output_folder=output_folder,
+                            title=item.title,
+                            media_id=item.media_id,
+                            platform=item.platform,
+                            ext=ext,
+                        )
+                        atomic_move_to_final(staging_file, final_path)
+                        self.db.record_single_download(
+                            platform=item.platform,
+                            media_id=item.media_id,
+                            source_handle=item.handle if hasattr(item, "handle") else item.source_handle,
+                            source_tab="Bulk",
+                            title=item.title,
+                            file_path=str(final_path),
+                            file_sha256=sha,
+                        )
+                        saved += 1
+                    except Exception as ex:
+                        failed.append({"url": raw_url, "reason": str(ex)})
+
+            if self.stop_event.is_set():
+                msg = f"Stopped. Saved {saved} of {total} videos."
+            elif not failed and saved > 0:
+                msg = f"All videos downloaded ({saved})"
+            else:
+                msg = f"Done. Saved {saved} of {total} videos."
+            final_progress = {
+                "running": False,
+                "completed": saved,
+                "total": total,
+                "percent": 100 if saved > 0 else 0,
+                "message": msg,
+            }
+            self.emit_progress(final_progress)
+            return {"progress": final_progress, "saved": saved, "failed": failed}
+        finally:
+            self.active = False

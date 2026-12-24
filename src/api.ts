@@ -23,6 +23,7 @@ export interface ReelUthaBridge {
   getState: () => Promise<AppState>;
   chooseFolder: () => Promise<string | null>;
   chooseSingleFolder: () => Promise<string | null>;
+  chooseBulkFolder: () => Promise<string | null>;
   chooseCookiesFile: () => Promise<string | null>;
   clearCookiesFile: () => Promise<AppState>;
   chooseTiktokCookiesFile: () => Promise<string | null>;
@@ -62,6 +63,10 @@ export interface ReelUthaBridge {
   stopDownload: () => Promise<void>;
   inspectSingleVideo: (url: string) => Promise<SingleVideoInfo>;
   downloadSingleVideo: (payload: DownloadSingleInput) => Promise<{ state: AppState; filePath: string }>;
+  downloadBulkReels: (
+    urls: string[],
+    outputFolder: string
+  ) => Promise<{ state: AppState; saved: number; failed: { url: string; reason: string }[] }>;
   openFolder: (filePath: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   onProgress: (cb: (progress: DownloadProgress) => void) => () => void;

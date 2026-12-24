@@ -4,6 +4,7 @@ const api = {
   getState: () => ipcRenderer.invoke('reelutha:call', 'get_state', {}),
   chooseFolder: () => ipcRenderer.invoke('reelutha:choose-folder'),
   chooseSingleFolder: () => ipcRenderer.invoke('reelutha:choose-single-folder'),
+  chooseBulkFolder: () => ipcRenderer.invoke('reelutha:choose-bulk-folder'),
   chooseCookiesFile: () => ipcRenderer.invoke('reelutha:choose-cookies-file'),
   clearCookiesFile: () => ipcRenderer.invoke('reelutha:call', 'set_cookies_file', { cookiesFile: '' }),
   chooseTiktokCookiesFile: () => ipcRenderer.invoke('reelutha:choose-tiktok-cookies-file'),
@@ -68,6 +69,8 @@ const api = {
     ipcRenderer.invoke('reelutha:call', 'inspect_single_video', { url }),
   downloadSingleVideo: (payload: unknown) =>
     ipcRenderer.invoke('reelutha:call', 'download_single_video', payload),
+  downloadBulkReels: (urls: string[], outputFolder: string) =>
+    ipcRenderer.invoke('reelutha:call', 'download_bulk_reels', { urls, outputFolder }),
   openFolder: (filePath: string) => ipcRenderer.invoke('reelutha:open-folder', filePath),
   openExternal: (url: string) => ipcRenderer.invoke('reelutha:open-external', url),
   onProgress: (cb: (progress: unknown) => void) => {
