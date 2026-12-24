@@ -1372,7 +1372,10 @@ export function App() {
           <div className="actions" style={{ marginTop: 0 }}>
             <div>
               <h2 style={{ margin: 0 }}>Bulk download reels</h2>
-              <small>Uses the quality selected at the top · downloads one by one</small>
+              <small>
+                Uses top quality · {settings.cookiesFile ? 'YT Cookies: Loaded' : 'YT Cookies: None'} ·{' '}
+                {settings.tiktokCookiesFile ? 'TT Cookies: Loaded' : 'TT Cookies: None'}
+              </small>
             </div>
             <button
               type="button"

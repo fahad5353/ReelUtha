@@ -364,12 +364,14 @@ def download_media_to_staging(
             client_profiles = [
                 (["web", "mweb"], fmt, True),
                 (["tv_embedded"], fmt, True),
+                (["android_vr"], fmt, False),
+                (["ios"], fmt, False),
                 (None, "bestvideo[vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo+bestaudio/best", True),
-                (["android_vr", "ios"], fmt, False),
             ]
         else:
             client_profiles = [
-                (["android_vr", "ios"], fmt, False),
+                (["android_vr"], fmt, False),
+                (["ios"], fmt, False),
                 (["tv_embedded", "web"], fmt, False),
                 (None, "bestvideo[vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo+bestaudio/best", False),
             ]
@@ -491,12 +493,14 @@ def inspect_single_video(
             client_attempts = [
                 (["web", "mweb"], True),
                 (["tv_embedded"], True),
+                (["android_vr"], False),
+                (["ios"], False),
                 (None, True),
-                (["android_vr", "ios"], False),
             ]
         else:
             client_attempts = [
-                (["android_vr", "ios"], False),
+                (["android_vr"], False),
+                (["ios"], False),
                 (["tv_embedded", "web"], False),
                 (None, False),
             ]
@@ -525,9 +529,13 @@ def inspect_single_video(
             )
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(clean_url, download=False)
-            if info:
-                break
+                cand = ydl.extract_info(clean_url, download=False)
+            if cand:
+                fmts = cand.get("formats") or []
+                has_vid = any(f.get("vcodec") not in (None, "none") for f in fmts)
+                if has_vid or platform != "youtube":
+                    info = cand
+                    break
         except Exception as ex:
             last_err = ex
             msg = str(ex).lower()
@@ -646,12 +654,14 @@ def download_single_video_quality(
             client_profiles = [
                 (["web", "mweb"], fmt, True),
                 (["tv_embedded"], fmt, True),
+                (["android_vr"], fmt, False),
+                (["ios"], fmt, False),
                 (None, "bestvideo[vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo+bestaudio/best", True),
-                (["android_vr", "ios"], fmt, False),
             ]
         else:
             client_profiles = [
-                (["android_vr", "ios"], fmt, False),
+                (["android_vr"], fmt, False),
+                (["ios"], fmt, False),
                 (["tv_embedded", "web"], fmt, False),
                 (None, "bestvideo[vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo+bestaudio/best", False),
             ]
